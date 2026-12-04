@@ -1,0 +1,61 @@
+name: Deploy frontend demo
+
+# 只部署前端：把 mock 打进包里，不需要后端和数据库。
+# 触发：三个分支上动过 frontend/ 就重新构建，也可以在 Actions 页面手动跑一次。
+on:
+  push:
+    branches: [main, dev, frontend_branch]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (offline mock baked in)
+        working-directory: frontend
+        env:
+          # 项目页地址是 https://<user>.github.io/<仓库名>/，资源要挂在这个子路径下
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: pnpm build:pages
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
