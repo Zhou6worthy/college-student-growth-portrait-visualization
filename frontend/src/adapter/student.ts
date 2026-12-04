@@ -93,6 +93,10 @@ export interface ConsumeView {
   structure: { label: string; value: number; amount: number }[]
   hourly: RawPoint[]
   avgDaily: number
+  avgDailyActive: number
+  daysWithConsume: number
+  spanDays: number
+  coverageRate: number
   totalAmount: number
   recordCount: number
   breakfastRate: number
@@ -206,6 +210,11 @@ export function toConsumeView(raw: RawConsumeDetail): ConsumeView {
     structure: raw.structure,
     hourly: raw.hourly,
     avgDaily: raw.summary.avg_daily,
+    // 旧静态数据没有新增字段时，退回按自然日的口径，页面仍能打开
+    avgDailyActive: raw.summary.avg_daily_active ?? raw.summary.avg_daily,
+    daysWithConsume: raw.summary.days_with_consume ?? 0,
+    spanDays: raw.summary.span_days ?? 0,
+    coverageRate: raw.summary.coverage_rate ?? 0,
     totalAmount: raw.summary.total_amount,
     recordCount: raw.summary.record_count,
     breakfastRate: raw.summary.breakfast_rate,

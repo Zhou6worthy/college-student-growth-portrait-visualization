@@ -111,8 +111,36 @@ class MetricTests(unittest.TestCase):
 
     def test_consumption_daily_span_and_rates(self):
         result = calculate(STUDENT, sample_records(), AS_OF)["consume"]
-        self.assertEqual(result["summary"], {"avg_daily": 6.67, "total_amount": 20, "record_count": 2, "breakfast_rate": 0.5, "night_rate": 0.5})
+        self.assertEqual(result["summary"], {
+            "avg_daily": 6.67, "total_amount": 20, "record_count": 2,
+            "breakfast_rate": 0.5, "night_rate": 0.5,
+            "avg_daily_active": 10.0, "days_with_consume": 2, "span_days": 3, "coverage_rate": 0.6667,
+        })
         self.assertEqual(sum(r["value"] for r in result["hourly"]), 2)
+
+    def test_non_meal_excluded_from_routine_rates(self):
+        records = sample_records()
+        records["consume"].append({
+            "record_id": "C3", "student_id": STUDENT["student_id"], "name": STUDENT["name"],
+            "amount": 20, "consume_time": "2026-11-11 15:00:00",
+            "location": "校园超市", "item_category": "日用品", "meal_type": "非餐饮",
+        })
+        result = calculate(STUDENT, records, AS_OF)
+        summary = result["consume"]["summary"]
+        self.assertEqual(summary["breakfast_rate"], 0.5)
+        self.assertEqual(summary["night_rate"], 0.5)
+        self.assertEqual(summary["avg_daily"], 13.33)
+        self.assertNotIn("routine", result["portrait"]["missing_metrics"])
+
+    def test_only_non_meal_marks_routine_missing(self):
+        records = {"consume": [{
+            "record_id": "C1", "student_id": STUDENT["student_id"], "name": STUDENT["name"],
+            "amount": 20, "consume_time": "2026-11-11 15:00:00",
+            "location": "校园超市", "item_category": "日用品", "meal_type": "非餐饮",
+        }]}
+        portrait = calculate(STUDENT, records, AS_OF)["portrait"]
+        self.assertIn("routine", portrait["missing_metrics"])
+        self.assertNotIn("consumption", portrait["missing_metrics"])
 
     def test_zero_amount_is_finite(self):
         records = sample_records()

@@ -33,3 +33,16 @@ college-student-growth-portrait-visualization/
 ├── main.py                 # [成员 A] 数据流水线总调度入口
 ├── requirements.txt        # 项目依赖配置
 └── README.md               # 项目说明文档
+```
+
+## 🔍 数据质量检测
+
+`data_process/check_quality.py` 只读检查 `college_growth.db`，覆盖主键/外键、字段枚举、成绩与金额范围、记录是否早于入学或晚于参考日期，以及成绩学期覆盖、消费记录密度、运动日期分布等真实性问题。
+
+```bash
+python data_process/check_quality.py --as-of 2026-12-04
+python data_process/check_quality.py --json          # 给 CI 或前端消费
+python data_process/check_quality.py --strict        # 有警告也返回非 0
+```
+
+错误（error）会导致脚本返回 1；警告（warning）默认只报告，加 `--strict` 才阻断。

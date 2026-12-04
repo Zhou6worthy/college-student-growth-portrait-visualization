@@ -116,17 +116,19 @@ def init_database(df_dict):
 if __name__ == "__main__":
     # 为了测试，需要导入前面的模块（假设你已经在 data_process 目录下）
     import sys
+    from datetime import date
     sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
     
     from data_process.generator_data import generate_student_basic, generate_score_record, generate_consume_record, generate_library_record, generate_sport_record
     from data_process.clean_data import clean_all_data
     
     # 1. 生成
-    df_basic = generate_student_basic(500)
-    df_score = generate_score_record(df_basic)
-    df_consume = generate_consume_record(df_basic)
-    df_library = generate_library_record(df_basic)
-    df_sport = generate_sport_record(df_basic)
+    as_of = date.today()
+    df_basic = generate_student_basic(500, as_of=as_of)
+    df_score = generate_score_record(df_basic, as_of=as_of)
+    df_consume = generate_consume_record(df_basic, as_of=as_of)
+    df_library = generate_library_record(df_basic, as_of=as_of)
+    df_sport = generate_sport_record(df_basic, as_of=as_of)
     
     raw_data = {
         'basic': df_basic,

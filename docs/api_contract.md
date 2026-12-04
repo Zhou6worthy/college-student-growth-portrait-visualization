@@ -152,7 +152,7 @@
       { "key": "reading",     "label": "阅读素养",   "value": 79, "desc": "图书馆借阅册数与借阅频次的综合得分" },
       { "key": "sport",       "label": "运动健康",   "value": 83, "desc": "运动时长、频次与消耗热量的综合得分" },
       { "key": "routine",     "label": "作息规律",   "value": 78, "desc": "早餐覆盖率与夜宵占比折算的作息得分" },
-      { "key": "consumption", "label": "消费理性",   "value": 66, "desc": "日均消费与合理区间的偏离度" },
+      { "key": "consumption", "label": "消费理性",   "value": 66, "desc": "正餐、水果和日用品占消费金额的比例" },
       { "key": "diversity",   "label": "生活丰富度", "value": 71, "desc": "消费场景、消费品类与运动类型的多样性" }
     ]
   }
@@ -201,7 +201,11 @@
     ],
     "hourly": [{ "label": "0", "value": 0 }, { "label": "12", "value": 8 }],
     "summary": {
-      "avg_daily": 14.4,
+      "avg_daily": 14.37,
+      "avg_daily_active": 23.45,
+      "days_with_consume": 49,
+      "span_days": 80,
+      "coverage_rate": 0.6125,
       "total_amount": 1149.2,
       "record_count": 82,
       "breakfast_rate": 0.51,
@@ -213,7 +217,8 @@
 
 - `structure[].value` 是次数，`amount` 是金额；
 - `hourly` 固定 24 项，`label` 为 `"0"`…`"23"`；
-- `breakfast_rate` / `night_rate` 为 0-1 的小数。
+- `breakfast_rate` / `night_rate` 为 0-1 的小数；分母只统计餐饮记录，`meal_type = 非餐饮` 的日用品不参与；
+- `avg_daily` 按首尾自然日算，`avg_daily_active` 按有消费日算；`coverage_rate` 为有消费日占比，页面应用它提示记录稀疏。
 
 ### 6. 借阅明细 `GET /api/students/{id}/library`
 

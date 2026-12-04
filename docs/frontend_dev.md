@@ -68,7 +68,7 @@ pnpm build:pages                          # 读 .env.pages，产物在 dist/
 | 文件 | 内容 | 大小 |
 | --- | --- | --- |
 | `public/data/core.json` | 筛选枚举、500 个学生的画像与预警原因 | 约 470 KB |
-| `public/data/details.json` | 每个学生的成绩/消费/借阅/运动明细 | 约 950 KB |
+| `public/data/details.json` | 每个学生的成绩/消费/借阅/运动明细 | 约 1.0 MB |
 
 `details.json` 只在进入画像页时才请求，列表页和群体分析页不用等它。这两个文件是构建产物，已加进 `frontend/.gitignore`。
 
@@ -100,7 +100,7 @@ pnpm build:pages                          # 读 .env.pages，产物在 dist/
 
 注意两点：
 
-- 部署的是**演示版**，数据来自 mock，不是真实数据库；正式联调验收仍要在本机起 FastAPI；
+- 部署的是**演示版**，数据是构建时从 `college_growth.db` 导出的静态快照，不是实时数据库；正式联调验收仍要在本机起 FastAPI；
 - 工作流里的 `VITE_BASE` 用的是 `github.event.repository.name`，仓库改名不用改代码。
 
 ## 4 v0.2 对齐记录（2026-12-04）

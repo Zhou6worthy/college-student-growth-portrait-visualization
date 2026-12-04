@@ -84,7 +84,14 @@ export interface RawConsumeDetail {
   /** 固定 24 项，label 为 '0'..'23' */
   hourly: RawPoint[]
   summary: {
+    /** 总金额 ÷ 首尾自然日数（含无消费日） */
     avg_daily: number
+    /** 总金额 ÷ 有消费的不同日期数 */
+    avg_daily_active: number
+    days_with_consume: number
+    span_days: number
+    /** 有消费日数 ÷ 首尾自然日数，0-1 */
+    coverage_rate: number
     total_amount: number
     record_count: number
     breakfast_rate: number

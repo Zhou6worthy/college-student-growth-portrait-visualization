@@ -1,6 +1,7 @@
 # main.py
 import os
 import sys
+from datetime import date
 
 # 将当前目录加入环境变量，确保能正确导入包
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -21,12 +22,13 @@ def run_data_pipeline():
     print("🚀 ========================================")
     
     # 1. 生成数据
-    print("\n[1/3] 正在生成模拟数据...")
-    df_basic = generate_student_basic(500)
-    df_score = generate_score_record(df_basic)
-    df_consume = generate_consume_record(df_basic)
-    df_library = generate_library_record(df_basic)
-    df_sport = generate_sport_record(df_basic)
+    as_of = date.today()
+    print(f"\n[1/3] 正在生成模拟数据（参考日期 {as_of.isoformat()}）...")
+    df_basic = generate_student_basic(500, as_of=as_of)
+    df_score = generate_score_record(df_basic, as_of=as_of)
+    df_consume = generate_consume_record(df_basic, as_of=as_of)
+    df_library = generate_library_record(df_basic, as_of=as_of)
+    df_sport = generate_sport_record(df_basic, as_of=as_of)
     
     raw_data = {
         'basic': df_basic,

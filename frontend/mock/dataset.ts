@@ -498,9 +498,13 @@ export function getConsumeDetail(id: string): RawConsumeDetail | null {
   })
 
   const totalAmount = round1(rec.consumes.reduce((a, b) => a + b.amount, 0))
-  const days = new Set(rec.consumes.map((c) => c.date))
+  const dates = [...new Set(rec.consumes.map((c) => c.date))].sort()
+  const days = new Set(dates)
   const breakfastDays = new Set(rec.consumes.filter((c) => c.meal_type === '早餐').map((c) => c.date))
   const nightCount = rec.consumes.filter((c) => c.meal_type === '夜宵').length
+  const spanDays = dates.length
+    ? Math.round((Date.parse(dates[dates.length - 1]!) - Date.parse(dates[0]!)) / 86400000) + 1
+    : 1
 
   return {
     structure: [...structureMap.entries()]
@@ -508,7 +512,11 @@ export function getConsumeDetail(id: string): RawConsumeDetail | null {
       .sort((a, b) => b.value - a.value),
     hourly: hourly.map((v, i) => ({ label: String(i), value: v })),
     summary: {
-      avg_daily: round1(totalAmount / Math.max(days.size, 1)),
+      avg_daily: round1(totalAmount / spanDays),
+      avg_daily_active: round1(totalAmount / Math.max(days.size, 1)),
+      days_with_consume: days.size,
+      span_days: spanDays,
+      coverage_rate: Math.round(days.size / spanDays * 10000) / 10000,
       total_amount: totalAmount,
       record_count: rec.consumes.length,
       breakfast_rate: round1(breakfastDays.size / Math.max(days.size, 1) * 100) / 100,

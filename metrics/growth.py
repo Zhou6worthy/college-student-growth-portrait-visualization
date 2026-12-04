@@ -83,9 +83,12 @@ def calculate(student, records, as_of):
     }
 
     daily = {r["consume_time"][:10] for r in consume}
-    breakfast_days = {r["consume_time"][:10] for r in consume if r["meal_type"] == "早餐"}
-    breakfast_rate = len(breakfast_days) / len(daily) if daily else 0
-    night_rate = sum(r["meal_type"] == "夜宵" for r in consume) / len(consume) if consume else 0
+    # “非餐饮”是超市日用品，不参与早餐/夜宵这类餐次率
+    meal_consume = [r for r in consume if r["meal_type"] != "非餐饮"]
+    meal_days = {r["consume_time"][:10] for r in meal_consume}
+    breakfast_days = {r["consume_time"][:10] for r in meal_consume if r["meal_type"] == "早餐"}
+    breakfast_rate = len(breakfast_days) / len(meal_days) if meal_days else 0
+    night_rate = sum(r["meal_type"] == "夜宵" for r in meal_consume) / len(meal_consume) if meal_consume else 0
     amounts = defaultdict(lambda: Decimal(0))
     category_counts = Counter()
     hours = Counter()
@@ -95,12 +98,17 @@ def calculate(student, records, as_of):
         hours[int(row["consume_time"][11:13])] += 1
     total_amount = sum(amounts.values(), Decimal(0))
     span = (date.fromisoformat(max(daily)) - date.fromisoformat(min(daily))).days + 1 if daily else 1
+    # 稀疏流水下，按“首尾自然日”会把没消费的日子也算进分母；
+    # 同时给出有消费日日均和覆盖天数，页面据此区分两种口径。
+    avg_daily_active = round(float(total_amount) / len(daily), 2) if daily else 0
     consume_detail = {
         "structure": [{"label": k, "value": category_counts[k], "amount": float(v)} for k, v in sorted(amounts.items())],
         "hourly": [{"label": str(i), "value": hours[i]} for i in range(24)],
         "summary": {
             "avg_daily": round(float(total_amount) / span, 2), "total_amount": float(total_amount),
             "record_count": len(consume), "breakfast_rate": round(breakfast_rate, 4), "night_rate": round(night_rate, 4),
+            "avg_daily_active": avg_daily_active, "days_with_consume": len(daily),
+            "span_days": span, "coverage_rate": round(len(daily) / span, 4) if daily else 0,
         },
     }
     returned_days = [
@@ -125,7 +133,7 @@ def calculate(student, records, as_of):
         "academic": average(c["value"] for c in courses),
         "reading": len(library) / 12 * 100,
         "sport": sum(weeks) / 1200 * 100,
-        "routine": 100 * (0.7 * breakfast_rate + 0.3 * (1 - night_rate)) if consume else 0,
+        "routine": 100 * (0.7 * breakfast_rate + 0.3 * (1 - night_rate)) if meal_consume else 0,
         "consumption": float(living_amount / total_amount) * 100 if total_amount else 0,
         "diversity": 100 / 3 * (
             min(len({r["location"] for r in consume}) / 5, 1)
@@ -134,7 +142,7 @@ def calculate(student, records, as_of):
     }
     available = {
         "academic": bool(score), "reading": bool(library), "sport": bool(sport),
-        "routine": bool(consume), "consumption": bool(consume), "diversity": bool(consume or sport),
+        "routine": bool(meal_consume), "consumption": bool(consume), "diversity": bool(consume or sport),
     }
     dimensions = [
         {"key": key, "label": label, "value": round(max(0, min(100, values[key])), 2), "desc": desc}

@@ -286,6 +286,10 @@
         ],
         "summary": {
           "avg_daily": 1.52,
+          "avg_daily_active": 17.76,
+          "days_with_consume": 29,
+          "span_days": 339,
+          "coverage_rate": 0.0855,
           "total_amount": 515.04,
           "record_count": 30,
           "breakfast_rate": 0.1724,

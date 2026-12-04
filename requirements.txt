@@ -1,0 +1,5 @@
+-r api/requirements.txt
+
+# 数据生成与清洗（main.py / data_process）
+pandas>=2.0
+Faker>=20

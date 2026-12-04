@@ -123,6 +123,57 @@ const scoreTrendOption = computed<EChartsOption | null>(() => {
   }
 })
 
+/** 只有一个学期时画趋势没有意义，改成各科平均分柱状图 */
+const courseBarOption = computed<EChartsOption | null>(() => {
+  const courses = data.value?.scores.courses ?? []
+  if (!courses.length) return null
+  const rows = [...courses].reverse()
+  return {
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: '{b}：{c} 分' },
+    grid: { left: 8, right: 46, top: 16, bottom: 4, containLabel: true },
+    xAxis: {
+      type: 'value',
+      min: 0,
+      max: 100,
+      splitLine: { lineStyle: { color: '#f2f4f9' } },
+      axisLabel: { color: '#98a1b0' },
+    },
+    yAxis: {
+      type: 'category',
+      data: rows.map((p) => p.label),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#5b6473', width: 110, overflow: 'truncate' },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: rows.map((p) => p.value),
+        barWidth: '55%',
+        showBackground: true,
+        backgroundStyle: { color: '#f4f6fb', borderRadius: 4 },
+        itemStyle: { borderRadius: [0, 4, 4, 0], color: '#4c6ef5' },
+        label: {
+          show: true,
+          position: 'right',
+          formatter: '{c}',
+          color: '#5b6473',
+          fontSize: 11,
+        },
+      },
+    ],
+  }
+})
+
+const hasTrend = computed(() => (data.value?.scores.trend.length ?? 0) >= 2)
+const scoreOption = computed<EChartsOption | null>(() =>
+  hasTrend.value ? scoreTrendOption.value : courseBarOption.value,
+)
+const scoreTitle = computed(() => (hasTrend.value ? '学业成绩趋势' : '各科成绩'))
+const scoreSubtitle = computed(() =>
+  hasTrend.value ? '按学期聚合的平均分' : '各课程历史平均分（暂无多学期记录）',
+)
+
 const consumeOption = computed<EChartsOption | null>(() => {
   const c = data.value?.consume
   if (!c || c.structure.length === 0) return null
@@ -346,17 +397,13 @@ const noEvidence = computed(() => {
           <BaseChart v-if="radarOption" :option="radarOption" :height="300" />
         </ChartCard>
 
-        <ChartCard title="学业成绩趋势" subtitle="按学期聚合的平均分" :height="300">
+        <ChartCard :title="scoreTitle" :subtitle="scoreSubtitle" :height="300">
           <template #extra>
             <span v-if="data.scores.bestCourse" class="chip">
               最高 {{ data.scores.bestCourse }} · 最低 {{ data.scores.weakCourse }}
             </span>
           </template>
-          <BaseChart
-            v-if="scoreTrendOption && data.scores.trend.length"
-            :option="scoreTrendOption"
-            :height="300"
-          />
+          <BaseChart v-if="scoreOption" :option="scoreOption" :height="300" />
           <el-empty v-else :image-size="60" description="暂无成绩记录" />
         </ChartCard>
       </div>
@@ -405,8 +452,16 @@ const noEvidence = computed(() => {
           <h3 class="mini-title">消费概览</h3>
           <div class="mini-grid">
             <div class="mini-item">
-              <span class="text-muted">日均消费</span>
+              <span class="text-muted">有消费日日均</span>
+              <strong class="num">{{ data.consume.avgDailyActive.toFixed(2) }} 元</strong>
+            </div>
+            <div class="mini-item">
+              <span class="text-muted">按自然日日均</span>
               <strong class="num">{{ data.consume.avgDaily.toFixed(2) }} 元</strong>
+            </div>
+            <div class="mini-item">
+              <span class="text-muted">记录覆盖</span>
+              <strong class="num">{{ data.consume.daysWithConsume }}/{{ data.consume.spanDays }} 天</strong>
             </div>
             <div class="mini-item">
               <span class="text-muted">累计消费</span>
@@ -421,6 +476,14 @@ const noEvidence = computed(() => {
               <strong class="num">{{ Math.round(data.consume.nightRate * 100) }}%</strong>
             </div>
           </div>
+          <p
+            v-if="data.consume.coverageRate > 0 && data.consume.coverageRate < 0.5"
+            class="text-muted note"
+          >
+            只有 {{ data.consume.daysWithConsume }} 天有消费记录（覆盖
+            {{ Math.round(data.consume.coverageRate * 100) }}%），「按自然日」会把没消费的日子也算进去，
+            请优先看有消费日日均。
+          </p>
         </section>
 
         <section class="panel mini">
