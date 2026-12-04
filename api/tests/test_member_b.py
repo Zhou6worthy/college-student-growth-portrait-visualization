@@ -27,7 +27,7 @@ def sample_records():
             {"record_id": "C1", "student_id": STUDENT["student_id"], "name": STUDENT["name"], "amount": 10.1, "consume_time": "2026-11-10 07:00:00", "location": "食堂", "item_category": "正餐", "meal_type": "早餐"},
             {"record_id": "C2", "student_id": STUDENT["student_id"], "name": STUDENT["name"], "amount": 9.9, "consume_time": "2026-11-12 22:00:00", "location": "超市", "item_category": "饮品", "meal_type": "夜宵"},
         ],
-        "library": [{"record_id": "L1", "student_id": STUDENT["student_id"], "name": STUDENT["name"], "book_name": "Python", "borrow_date": "2026-11-01", "return_date": "2026-11-11"}],
+        "library": [{"record_id": "L1", "student_id": STUDENT["student_id"], "name": STUDENT["name"], "book_name": "Python", "borrow_date": "2026-06-01", "return_date": "2026-06-11"}],
         "sport": [{"record_id": "T1", "student_id": STUDENT["student_id"], "name": STUDENT["name"], "sport_type": "跑步", "duration_minutes": 120, "calories": 600, "sport_time": "2026-11-12 17:00:00"}],
     }
 
@@ -59,8 +59,8 @@ def fixture_db(path, empty=False):
 class MetricTests(unittest.TestCase):
     def test_hand_calculated_six_dimensions(self):
         result = calculate(STUDENT, sample_records(), AS_OF)
-        self.assertEqual([m["value"] for m in result["portrait"]["metrics"]], [70, 8.33, 10, 50, 50.5, 35])
-        self.assertEqual(result["portrait"]["total_score"], 46.46)
+        self.assertEqual([m["value"] for m in result["portrait"]["metrics"]], [70, 12.5, 6.67, 50, 50.5, 35])
+        self.assertEqual(result["portrait"]["total_score"], 46.56)
         self.assertEqual(result["portrait"]["level"], "待提升")
         self.assertEqual(result["reason"], "综合分偏低")
 
@@ -72,7 +72,7 @@ class MetricTests(unittest.TestCase):
         self.assertEqual(result["scores"]["courses"], [])
         self.assertEqual(result["scores"]["best_course"], "")
         self.assertEqual(len(result["consume"]["hourly"]), 24)
-        self.assertEqual(len(result["sport"]["weekly"]), 8)
+        self.assertEqual(len(result["sport"]["weekly"]), 13)
 
     def test_missing_dimensions_reweight(self):
         result = calculate(STUDENT, {"score": sample_records()["score"]}, AS_OF)
@@ -96,12 +96,17 @@ class MetricTests(unittest.TestCase):
         self.assertEqual(calculate(STUDENT, records, AS_OF), calculate(STUDENT, sample_records(), AS_OF))
         self.assertEqual(records, before)
 
-    def test_sport_56_day_boundaries(self):
+    def test_sport_90_day_boundaries(self):
         records = sample_records()
-        records["sport"] = [dict(records["sport"][0], sport_time=d + " 17:00:00") for d in ("2026-09-17", "2026-09-18", "2026-11-12", "2026-11-13")]
+        records["sport"] = [
+            dict(records["sport"][0], sport_time=d + " 17:00:00")
+            for d in ("2026-08-14", "2026-08-15", "2026-11-12", "2026-11-13")
+        ]
         result = calculate(STUDENT, records, AS_OF)["sport"]
-        self.assertEqual([r["value"] for r in result["weekly"]], [120, 0, 0, 0, 0, 0, 0, 120])
-        self.assertEqual(result["total_minutes"], 360)
+        self.assertEqual(len(result["weekly"]), 13)
+        self.assertEqual(result["weekly"][0]["value"], 120)
+        self.assertEqual(result["weekly"][12]["value"], 120)
+        self.assertEqual(result["total_minutes"], 240)
 
     def test_old_sport_is_observed_zero(self):
         records = {"sport": [dict(sample_records()["sport"][0], sport_time="2025-01-01 17:00:00")]}
@@ -147,6 +152,22 @@ class MetricTests(unittest.TestCase):
         for row in records["consume"]:
             row["amount"] = 0
         self.assertEqual(calculate(STUDENT, records, AS_OF)["portrait"]["metrics"][4]["value"], 0)
+
+    def test_reading_uses_completed_academic_years(self):
+        records = sample_records()
+        records["library"] = [
+            {"record_id": f"L{i}", "student_id": STUDENT["student_id"], "name": STUDENT["name"],
+             "book_name": f"书{i}", "borrow_date": "2026-06-01", "return_date": "2026-06-10"}
+            for i in range(1, 5)
+        ]
+        records["library"].append({
+            "record_id": "L5", "student_id": STUDENT["student_id"], "name": STUDENT["name"],
+            "book_name": "当前学年", "borrow_date": "2026-11-01", "return_date": "2026-11-08",
+        })
+        result = calculate(STUDENT, records, AS_OF)
+        self.assertEqual(result["portrait"]["metrics"][1]["value"], 50)
+        self.assertEqual(result["library"]["annual"], [{"label": "大一", "count": 4, "score": 50.0}])
+        self.assertEqual(result["library"]["recent_total"], 1)
 
     def test_unreturned_library_excluded_from_average(self):
         records = sample_records()
@@ -244,7 +265,7 @@ class ApiTests(unittest.TestCase):
     def test_group_averages_exclude_missing_and_alert_count_matches(self):
         result = self.get("/api/analytics/overview")
         self.assertEqual(result["students"], 2)
-        self.assertEqual(result["avg_score"], 46.46)
+        self.assertEqual(result["avg_score"], 46.56)
         self.assertEqual(result["top_major"], "软件工程")
         self.assertEqual(result["alert_count"], len(self.get("/api/analytics/alerts")))
         self.assertEqual(result["avg_metrics"][0]["value"], 70)

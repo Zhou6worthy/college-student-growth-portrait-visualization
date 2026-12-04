@@ -425,7 +425,7 @@ const noEvidence = computed(() => {
       <div class="grid-2">
         <ChartCard
           title="借阅偏好 Top 10"
-          subtitle="图书馆借阅次数排名"
+          subtitle="在校累计借阅次数排名"
           :height="320"
           :empty="data.library.top.length === 0"
         >
@@ -434,13 +434,14 @@ const noEvidence = computed(() => {
 
         <ChartCard
           title="运动画像"
-          subtitle="运动类型分布与累计消耗"
+          subtitle="近 90 天运动类型分布与消耗"
           :height="320"
           :empty="data.sport.types.length === 0"
         >
           <template #extra>
             <span class="chip">
-              {{ data.sport.totalMinutes }} 分钟 · {{ data.sport.totalCalories }} 千卡
+              近{{ data.sport.windowDays }}天 {{ data.sport.totalMinutes }} 分钟 ·
+              {{ data.sport.totalCalories }} 千卡
             </span>
           </template>
           <BaseChart v-if="sportOption && data.sport.types.length" :option="sportOption" :height="320" />
@@ -490,8 +491,16 @@ const noEvidence = computed(() => {
           <h3 class="mini-title">阅读概览</h3>
           <div class="mini-grid">
             <div class="mini-item">
-              <span class="text-muted">借阅册数</span>
+              <span class="text-muted">累计借阅</span>
               <strong class="num">{{ data.library.total }} 册</strong>
+            </div>
+            <div class="mini-item">
+              <span class="text-muted">年均借阅</span>
+              <strong class="num">{{ data.library.annualAvg.toFixed(1) }} 册/学年</strong>
+            </div>
+            <div class="mini-item">
+              <span class="text-muted">近{{ data.library.windowDays }}天借阅</span>
+              <strong class="num">{{ data.library.recentTotal }} 册</strong>
             </div>
             <div class="mini-item">
               <span class="text-muted">平均借期</span>
@@ -506,6 +515,9 @@ const noEvidence = computed(() => {
               <strong>{{ data.scores.weakCourse || '—' }}</strong>
             </div>
           </div>
+          <p v-if="data.library.completedYears === 0" class="text-muted note">
+            尚未完成一个完整学年，阅读分暂不计入；累计借阅和近 90 天借阅仍会显示。
+          </p>
         </section>
       </div>
     </template>

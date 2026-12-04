@@ -7,6 +7,7 @@
 - 运动不再使用 Faker 的 '-6m' 相对日期，改为显式的 180 天窗口。
 """
 
+import math
 import random
 from datetime import date, datetime, time, timedelta
 
@@ -56,6 +57,32 @@ def courses_for_year(major: str, year: int) -> list[str]:
     if year == 4:
         return list(MAJOR_COURSES.get(major, {}).get(4, []))
     return []
+
+
+# 运动人群：生成时先抽一个隐藏标签，再按标签决定 90 天内的频次和时长。
+SPORT_PROFILES = {
+    '热爱运动': {
+        'weight': 0.15, 'weekly': (4, 6), 'duration': (45, 120),
+        'types': {'跑步': 30, '健身': 25, '羽毛球': 15, '篮球': 15, '游泳': 15},
+    },
+    '偏好运动': {
+        'weight': 0.45, 'weekly': (2, 3), 'duration': (30, 75),
+        'types': {'跑步': 35, '健身': 15, '羽毛球': 20, '篮球': 15, '游泳': 15},
+    },
+    '不喜欢运动': {
+        'weight': 0.40, 'weekly': (0, 1), 'duration': (20, 45),
+        'types': {'跑步': 30, '健身': 10, '羽毛球': 25, '篮球': 25, '游泳': 10},
+    },
+}
+
+# 借阅人群与分学年 ZIP 参数：(零膨胀概率, 非零均值, 上限)
+LIBRARY_PROFILES = {'low': 0.55, 'mid': 0.35, 'high': 0.10}
+LIBRARY_PARAMS = {
+    'low': {1: (0.75, 3, 30), 2: (0.80, 3, 35), 3: (0.90, 2, 30), 4: (0.98, 1, 15)},
+    'mid': {1: (0.30, 4, 30), 2: (0.20, 5, 35), 3: (0.50, 3, 30), 4: (0.75, 1, 15)},
+    'high': {1: (0.05, 12, 30), 2: (0.03, 15, 35), 3: (0.10, 13, 30), 4: (0.40, 5, 15)},
+}
+LIBRARY_LABELS = {1: '大一', 2: '大二', 3: '大三', 4: '大四'}
 
 
 def _academic_year_number(enrollment_date: date, ref: date) -> int:
@@ -227,15 +254,15 @@ NON_MEAL = '非餐饮'
 CANTEENS = ['一食堂', '二食堂', '三食堂']
 
 
-def _consume_window_end(enrolled: date, as_of: date) -> date:
-    """消费观察窗口的结束日：在读生到 as_of，毕业生到最后一门大四考试。"""
-    if _academic_year_number(enrolled, as_of) <= 4:
-        return as_of
-    exams = [
-        exam for exam in _semester_exam_dates(enrolled, as_of)
-        if _academic_year_number(enrolled, exam) <= 4
-    ]
-    return max(exams) if exams else as_of
+def _program_end(enrolled: date) -> date:
+    """四年制培养方案的结束日：第四学年 6 月 30 日。"""
+    start_year = enrolled.year - (enrolled.month < 9)
+    return date(start_year + 4, 6, 30)
+
+
+def _student_end(enrolled: date, as_of: date) -> date:
+    """学生有效结束日：在读生到 as_of，毕业生到培养方案结束日。"""
+    return min(as_of, _program_end(enrolled))
 
 
 def _consume_location(meal_type: str) -> str:
@@ -310,7 +337,7 @@ def generate_consume_record(df_basic, as_of: date | None = None):
 
     for student_id, info in student_info.items():
         enrolled = info["enrollment_date"]
-        end = _consume_window_end(enrolled, as_of)
+        end = _student_end(enrolled, as_of)
         if end < enrolled:
             continue
         start = max(enrolled, end - timedelta(days=89))
@@ -359,8 +386,83 @@ def generate_consume_record(df_basic, as_of: date | None = None):
     return pd.DataFrame(consumes)
 
 
+def _poisson(lam: float) -> int:
+    """Knuth 泊松抽样，避免为了生成数据额外依赖 numpy。"""
+    if lam <= 0:
+        return 0
+    limit = math.exp(-lam)
+    k = 0
+    product = 1.0
+    while True:
+        k += 1
+        product *= random.random()
+        if product <= limit:
+            return k - 1
+
+
+def _zip_sample(zero_prob: float, lam: float, cap: int) -> int:
+    """零膨胀泊松：zero_prob 概率直接为 0，否则抽泊松并截断。"""
+    if random.random() < zero_prob:
+        return 0
+    return min(cap, _poisson(lam))
+
+
+def _semester_windows(start: date, end: date) -> list[tuple[date, date]]:
+    """返回落在 [start, end] 内的学期区间：秋季 9/1-1/15，春季 2/20-6/30。"""
+    windows: list[tuple[date, date]] = []
+    for year in range(start.year - 1, end.year + 2):
+        for window_start, window_end in (
+            (date(year, 9, 1), date(year + 1, 1, 15)),
+            (date(year + 1, 2, 20), date(year + 1, 6, 30)),
+        ):
+            left = max(window_start, start)
+            right = min(window_end, end)
+            if left <= right:
+                windows.append((left, right))
+    windows.sort()
+    return windows
+
+
+def _random_semester_date(windows: list[tuple[date, date]]) -> date | None:
+    if not windows:
+        return None
+    total = sum((right - left).days + 1 for left, right in windows)
+    offset = random.randint(0, total - 1)
+    for left, right in windows:
+        length = (right - left).days + 1
+        if offset < length:
+            return left + timedelta(days=offset)
+        offset -= length
+    return windows[-1][1]
+
+
+def _weighted_choice(weights: dict[str, int]) -> str:
+    return random.choices(list(weights), weights=list(weights.values()), k=1)[0]
+
+
+def _pick_unique_days(start: date, end: date, count: int) -> list[date]:
+    """在 [start, end] 内不放回抽 count 天；周末权重更高。"""
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    weights = [2.5 if day.weekday() >= 5 else 1.0 for day in days]
+    picked: list[date] = []
+    for _ in range(min(count, len(days))):
+        target = random.random() * sum(weights)
+        accumulated = 0.0
+        for index, weight in enumerate(weights):
+            accumulated += weight
+            if target <= accumulated:
+                picked.append(days.pop(index))
+                weights.pop(index)
+                break
+    return picked
+
+
 def generate_library_record(df_basic, as_of: date | None = None):
-    """借阅日期落在 [入学, as_of]；归还日期超过 as_of 的按“未归还”处理。"""
+    """四年借阅：固定人群 + 分学年 ZIP + 学期内借阅，毕业后不再生成。
+
+    人群比例：低频 55%、普通 35%、高频 10%；每人四年的类别固定。
+    每学年先抽整年次数，再按该学年实际在校天数做保留，避免把整年量压进半年。
+    """
     as_of = _reference(as_of)
     libraries = []
     student_info = df_basic.set_index("student_id").to_dict("index")
@@ -368,58 +470,130 @@ def generate_library_record(df_basic, as_of: date | None = None):
     record_counter = 1
 
     for student_id, info in student_info.items():
-        start = info["enrollment_date"]
-        end = as_of - timedelta(days=5)
-        if end < start:
+        enrolled = info["enrollment_date"]
+        end = _student_end(enrolled, as_of)
+        if end < enrolled:
             continue
-        num_personal_records = random.randint(1, 8)
 
-        for _ in range(num_personal_records):
-            borrow_date = _random_date(start, end)
-            return_date = borrow_date + timedelta(days=random.randint(5, 30))
-            if return_date > as_of:
-                return_date = None
+        profile = random.choices(
+            list(LIBRARY_PROFILES), weights=list(LIBRARY_PROFILES.values()), k=1
+        )[0]
+        start_year = enrolled.year - (enrolled.month < 9)
 
-            libraries.append({
-                "record_id": f"L{record_counter:05d}",
-                "student_id": student_id,
-                "name": info["name"],
-                "book_name": random.choice(books),
-                "borrow_date": borrow_date,
-                "return_date": return_date,
-            })
-            record_counter += 1
+        for year in range(1, 5):
+            ay_start = date(start_year + year - 1, 9, 1)
+            ay_end = date(start_year + year, 8, 31)
+            active_start = max(enrolled, ay_start)
+            active_end = min(end, ay_end)
+            if active_end < active_start:
+                continue
+            active_days = (active_end - active_start).days + 1
+            # 在校不足 30 天的学年不参与，避免把个别借阅放大成整年
+            if active_days < 30:
+                continue
+
+            zero_prob, lam, cap = LIBRARY_PARAMS[profile][year]
+            planned = _zip_sample(zero_prob, lam, cap)
+            keep_rate = min(active_days / 365, 1.0)
+            kept = sum(random.random() < keep_rate for _ in range(planned))
+            windows = _semester_windows(active_start, active_end)
+            if not windows:
+                continue
+
+            for _ in range(kept):
+                borrow_date = _random_semester_date(windows)
+                if borrow_date is None:
+                    break
+                return_date = borrow_date + timedelta(days=random.randint(5, 30))
+                if return_date > end:
+                    return_date = None
+
+                libraries.append({
+                    "record_id": f"L{record_counter:05d}",
+                    "student_id": student_id,
+                    "name": info["name"],
+                    "book_name": random.choice(books),
+                    "borrow_date": borrow_date,
+                    "return_date": return_date,
+                })
+                record_counter += 1
 
     return pd.DataFrame(libraries)
 
 
 def generate_sport_record(df_basic, as_of: date | None = None):
-    """运动记录分布在 [max(入学, as_of-180天), as_of]，避免全部堆在同一天。"""
+    """按隐藏运动人群生成 90 天运动记录，每周按频次抽不重复的日期。"""
     as_of = _reference(as_of)
     sports = []
     student_info = df_basic.set_index("student_id").to_dict("index")
-    sport_types = ['跑步', '篮球', '羽毛球', '游泳', '健身']
     record_counter = 1
 
     for student_id, info in student_info.items():
-        start = max(info["enrollment_date"], as_of - timedelta(days=180))
-        if start > as_of:
+        enrolled = info["enrollment_date"]
+        end = _student_end(enrolled, as_of)
+        start = max(enrolled, end - timedelta(days=89))
+        if start > end:
             continue
-        num_personal_records = random.randint(5, 15)
 
-        for _ in range(num_personal_records):
-            duration = random.randint(20, 120)
-            calories = duration * random.randint(5, 15)
-            sport_time = _random_datetime(start, as_of, 16, 21)
+        profile_name = random.choices(
+            list(SPORT_PROFILES), weights=[p["weight"] for p in SPORT_PROFILES.values()], k=1
+        )[0]
+        profile = SPORT_PROFILES[profile_name]
+        days = (end - start).days + 1
+        weeks = math.ceil(days / 7)
+        student_records = 0
 
+        for week in range(weeks):
+            week_start = start + timedelta(days=week * 7)
+            week_end = min(week_start + timedelta(days=6), end)
+            available = (week_end - week_start).days + 1
+            if available <= 0:
+                continue
+
+            if profile_name == '热爱运动':
+                count = min(random.randint(*profile['weekly']), available)
+            elif profile_name == '偏好运动':
+                if random.random() < 0.20:
+                    count = min(random.choice([0, 1]), available)
+                else:
+                    count = min(random.randint(*profile['weekly']), available)
+            else:
+                count = 1 if random.random() < 0.40 and available else 0
+
+            for day in _pick_unique_days(week_start, week_end, count):
+                duration = random.randint(*profile['duration'])
+                calories = duration * random.randint(5, 15)
+                sport_time = datetime.combine(
+                    day,
+                    time(random.randint(16, 21), random.randint(0, 59), random.randint(0, 59)),
+                )
+                sports.append({
+                    "record_id": f"T{record_counter:05d}",
+                    "student_id": student_id,
+                    "name": info["name"],
+                    "sport_type": _weighted_choice(profile['types']),
+                    "duration_minutes": duration,
+                    "calories": calories,
+                    "sport_time": sport_time,
+                })
+                record_counter += 1
+                student_records += 1
+
+        # “不喜欢运动”也可能整学期 0 次；保留 1 条最低记录，
+        # 让 metrics 能区分“观测到不运动”和“完全没有数据”。
+        if student_records == 0:
+            duration = random.randint(20, 40)
             sports.append({
                 "record_id": f"T{record_counter:05d}",
                 "student_id": student_id,
                 "name": info["name"],
-                "sport_type": random.choice(sport_types),
+                "sport_type": _weighted_choice(profile['types']),
                 "duration_minutes": duration,
-                "calories": calories,
-                "sport_time": sport_time,
+                "calories": duration * random.randint(5, 15),
+                "sport_time": datetime.combine(
+                    end,
+                    time(random.randint(16, 21), random.randint(0, 59), random.randint(0, 59)),
+                ),
             })
             record_counter += 1
 

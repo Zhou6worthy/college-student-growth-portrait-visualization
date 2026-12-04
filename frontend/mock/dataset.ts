@@ -533,6 +533,36 @@ export function getLibraryDetail(id: string): RawLibraryDetail | null {
   rec.libraries.forEach((l) => counter.set(l.book_name, (counter.get(l.book_name) ?? 0) + 1))
   const totalDays = rec.libraries.reduce((a, b) => a + b.days, 0)
 
+  const now = new Date()
+  const recentCutoff = new Date(now)
+  recentCutoff.setDate(now.getDate() - 89)
+  const recentTotal = rec.libraries.filter(
+    (l) => new Date(`${l.borrow_date}T00:00:00`) >= recentCutoff,
+  ).length
+
+  const academicYear = (d: Date) => d.getFullYear() - (d.getMonth() < 8 ? 1 : 0)
+  const enrolled = new Date(`${rec.basic.enroll_date}T00:00:00`)
+  const startYear = academicYear(enrolled)
+  const labels = ['大一', '大二', '大三', '大四']
+  const annual: { label: string; count: number; score: number }[] = []
+  for (let year = 1; year <= 4; year++) {
+    const start = new Date(startYear + year - 1, 8, 1)
+    const end = new Date(startYear + year, 7, 31, 23, 59, 59)
+    if (end > now) continue
+    const count = rec.libraries.filter((l) => {
+      const day = new Date(`${l.borrow_date}T00:00:00`)
+      return day >= start && day <= end
+    }).length
+    annual.push({
+      label: labels[year - 1]!,
+      count,
+      score: Math.round(Math.min(count / 8, 1) * 1000) / 10,
+    })
+  }
+  const annualAvg = annual.length
+    ? Math.round((annual.reduce((a, b) => a + b.count, 0) / annual.length) * 100) / 100
+    : 0
+
   return {
     top: [...counter.entries()]
       .map(([label, value]) => ({ label, value }))
@@ -540,6 +570,11 @@ export function getLibraryDetail(id: string): RawLibraryDetail | null {
       .slice(0, 10),
     total: rec.libraries.length,
     avg_days: rec.libraries.length ? Math.round(totalDays / rec.libraries.length) : 0,
+    recent_total: recentTotal,
+    window_days: 90,
+    annual,
+    completed_years: annual.length,
+    annual_avg: annualAvg,
   }
 }
 
@@ -547,25 +582,27 @@ export function getSportDetail(id: string): RawSportDetail | null {
   const rec = STUDENT_MAP.get(id)
   if (!rec) return null
 
+  const windowSports = rec.sports.filter((s) => s.daysAgo <= 89)
   const counter = new Map<string, number>()
-  rec.sports.forEach((s) => counter.set(s.sport_type, (counter.get(s.sport_type) ?? 0) + 1))
+  windowSports.forEach((s) => counter.set(s.sport_type, (counter.get(s.sport_type) ?? 0) + 1))
 
-  // 近 8 周，每周运动总时长
+  // 近 13 周（90 天），每周运动总时长
   const weekly: RawPoint[] = []
-  for (let w = 7; w >= 0; w--) {
+  for (let w = 12; w >= 0; w--) {
     const start = w * 7 + 7
     const end = w * 7
-    const minutes = rec.sports
+    const minutes = windowSports
       .filter((s) => s.daysAgo >= end && s.daysAgo < start)
       .reduce((a, b) => a + b.duration_minutes, 0)
-    weekly.push({ label: `第${8 - w}周`, value: minutes })
+    weekly.push({ label: `第${13 - w}周`, value: minutes })
   }
 
   return {
     types: [...counter.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
-    total_minutes: rec.sports.reduce((a, b) => a + b.duration_minutes, 0),
-    total_calories: rec.sports.reduce((a, b) => a + b.calories, 0),
+    total_minutes: windowSports.reduce((a, b) => a + b.duration_minutes, 0),
+    total_calories: windowSports.reduce((a, b) => a + b.calories, 0),
     weekly,
+    window_days: 90,
   }
 }
 

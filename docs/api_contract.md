@@ -229,10 +229,20 @@
   "data": {
     "top": [{ "label": "百年孤独", "value": 2 }, { "label": "机器学习", "value": 1 }],
     "total": 11,
-    "avg_days": 16
+    "avg_days": 16,
+    "recent_total": 3,
+    "window_days": 90,
+    "annual": [
+      { "label": "大一", "count": 4, "score": 50 },
+      { "label": "大二", "count": 5, "score": 62.5 }
+    ],
+    "completed_years": 2,
+    "annual_avg": 4.5
   }
 }
 ```
+
+- `annual` 只包含已完成学年；`recent_total` 为近 90 天借阅；阅读分取 `annual[].score` 的平均。
 
 ### 7. 运动明细 `GET /api/students/{id}/sport`
 
@@ -244,12 +254,13 @@
     "types": [{ "label": "健身", "value": 9 }, { "label": "跑步", "value": 4 }],
     "total_minutes": 998,
     "total_calories": 7887,
-    "weekly": [{ "label": "第1周", "value": 0 }, { "label": "第2周", "value": 120 }]
+    "weekly": [{ "label": "第1周", "value": 0 }, { "label": "第2周", "value": 120 }],
+    "window_days": 90
   }
 }
 ```
 
-- `weekly` 固定 8 项，`label` 用 `第1周`…`第8周`。
+- `weekly` 固定 13 项，`label` 用 `第1周`…`第13周`；`total_minutes` / `total_calories` / `types` 都是近 90 天口径。
 
 ### 8. 群体总览 `GET /api/analytics/overview`
 

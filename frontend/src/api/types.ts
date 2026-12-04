@@ -103,14 +103,22 @@ export interface RawLibraryDetail {
   top: RawPoint[]
   total: number
   avg_days: number
+  /** 近 90 天借阅册数 */
+  recent_total: number
+  window_days: number
+  /** 只包含已完成学年 */
+  annual: { label: string; count: number; score: number }[]
+  completed_years: number
+  annual_avg: number
 }
 
 export interface RawSportDetail {
   types: RawPoint[]
   total_minutes: number
   total_calories: number
-  /** 近 8 周，固定 8 项 */
+  /** 近 90 天，固定 13 项 */
   weekly: RawPoint[]
+  window_days: number
 }
 
 /* ----------------------------- 群体分析 ----------------------------- */

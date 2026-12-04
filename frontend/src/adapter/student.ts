@@ -107,6 +107,11 @@ export interface LibraryView {
   top: RawPoint[]
   total: number
   avgDays: number
+  recentTotal: number
+  windowDays: number
+  annual: { label: string; count: number; score: number }[]
+  completedYears: number
+  annualAvg: number
 }
 
 export interface SportView {
@@ -114,6 +119,7 @@ export interface SportView {
   totalMinutes: number
   totalCalories: number
   weekly: RawPoint[]
+  windowDays: number
 }
 
 /** 学年从 9 月开始，8 月底还按上一学年算 */
@@ -223,7 +229,16 @@ export function toConsumeView(raw: RawConsumeDetail): ConsumeView {
 }
 
 export function toLibraryView(raw: RawLibraryDetail): LibraryView {
-  return { top: raw.top, total: raw.total, avgDays: raw.avg_days }
+  return {
+    top: raw.top,
+    total: raw.total,
+    avgDays: raw.avg_days,
+    recentTotal: raw.recent_total ?? 0,
+    windowDays: raw.window_days ?? 90,
+    annual: raw.annual ?? [],
+    completedYears: raw.completed_years ?? 0,
+    annualAvg: raw.annual_avg ?? 0,
+  }
 }
 
 export function toSportView(raw: RawSportDetail): SportView {
@@ -232,6 +247,7 @@ export function toSportView(raw: RawSportDetail): SportView {
     totalMinutes: raw.total_minutes,
     totalCalories: raw.total_calories,
     weekly: raw.weekly,
+    windowDays: raw.window_days ?? 90,
   }
 }
 

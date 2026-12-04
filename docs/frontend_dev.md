@@ -68,7 +68,7 @@ pnpm build:pages                          # 读 .env.pages，产物在 dist/
 | 文件 | 内容 | 大小 |
 | --- | --- | --- |
 | `public/data/core.json` | 筛选枚举、500 个学生的画像与预警原因 | 约 470 KB |
-| `public/data/details.json` | 每个学生的成绩/消费/借阅/运动明细 | 约 1.0 MB |
+| `public/data/details.json` | 每个学生的成绩/消费/借阅/运动明细 | 约 1.2 MB |
 
 `details.json` 只在进入画像页时才请求，列表页和群体分析页不用等它。这两个文件是构建产物，已加进 `frontend/.gitignore`。
 

@@ -20,7 +20,7 @@ import sqlite3
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import median
 
@@ -301,9 +301,22 @@ def check_consume(students: list[dict], rows: list[dict], report: Report, as_of:
             report.error("name_consistency", "消费表姓名与学生表不一致", [f"{sid}:{r.get('name')}/{names.get(sid)}"])
 
 
+def is_semester_date(day: date) -> bool:
+    """学期内日期：3-6 月、9-12 月，1 月 1-15 日，2 月 20 日以后。"""
+    if day.month in (3, 4, 5, 6, 9, 10, 11, 12):
+        return True
+    if day.month == 1:
+        return day.day <= 15
+    if day.month == 2:
+        return day.day >= 20
+    return False
+
+
 def check_library(students: list[dict], rows: list[dict], report: Report, as_of: date) -> None:
     enrollment = {s["student_id"]: as_date(s.get("enrollment_date")) for s in students}
     names = {s["student_id"]: s.get("name") for s in students}
+    end_by_student = {s["student_id"]: student_end_for(s, as_of) for s in students}
+
     for r in rows:
         sid = r.get("student_id")
         borrow = as_date(r.get("borrow_date"))
@@ -319,6 +332,12 @@ def check_library(students: list[dict], rows: list[dict], report: Report, as_of:
             report.error("library_date", "借阅日期晚于参考日期", [f"{sid}:{borrow}"])
         if enrollment.get(sid) and borrow < enrollment[sid]:
             report.error("library_date", "借阅日期早于入学日期", [f"{sid}:{borrow}<{enrollment[sid]}"])
+        if sid in end_by_student and borrow > end_by_student[sid]:
+            report.error("library_date", "借阅日期晚于学生有效结束日（毕业后）", [f"{sid}:{borrow}>{end_by_student[sid]}"])
+        if not is_semester_date(borrow):
+            report.error("library_term", "借阅日期落在寒暑假", [f"{sid}:{borrow}"])
+        if returned is not None and sid in end_by_student and returned > end_by_student[sid]:
+            report.error("library_date", "归还日期晚于学生有效结束日", [f"{sid}:{returned}>{end_by_student[sid]}"])
         if r.get("name") != names.get(sid):
             report.error("name_consistency", "借阅表姓名与学生表不一致", [f"{sid}:{r.get('name')}/{names.get(sid)}"])
 
@@ -326,6 +345,9 @@ def check_library(students: list[dict], rows: list[dict], report: Report, as_of:
 def check_sport(students: list[dict], rows: list[dict], report: Report, as_of: date) -> None:
     enrollment = {s["student_id"]: as_date(s.get("enrollment_date")) for s in students}
     names = {s["student_id"]: s.get("name") for s in students}
+    end_by_student = {s["student_id"]: student_end_for(s, as_of) for s in students}
+    per_day: Counter = Counter()
+
     for r in rows:
         sid = r.get("student_id")
         when = as_date(r.get("sport_time"))
@@ -350,13 +372,30 @@ def check_sport(students: list[dict], rows: list[dict], report: Report, as_of: d
             report.error("sport_date", "运动时间晚于参考日期", [f"{sid}:{when}"])
         if enrollment.get(sid) and when < enrollment[sid]:
             report.error("sport_date", "运动时间早于入学日期", [f"{sid}:{when}<{enrollment[sid]}"])
+        if sid in end_by_student and when > end_by_student[sid]:
+            report.error("sport_date", "运动时间晚于学生有效结束日（毕业后）", [f"{sid}:{when}>{end_by_student[sid]}"])
+        elif sid in end_by_student and when < end_by_student[sid] - timedelta(days=89):
+            report.warning("sport_window", "运动记录不在近90天窗口内", [f"{sid}:{when}"])
+        per_day[(sid, when)] += 1
         if r.get("name") != names.get(sid):
             report.error("name_consistency", "运动表姓名与学生表不一致", [f"{sid}:{r.get('name')}/{names.get(sid)}"])
+
+    duplicates = [f"{sid}@{day}×{count}" for (sid, day), count in per_day.items() if count > 1]
+    report.warning("sport_window", "同一学生同一天有多条运动记录", duplicates)
 
 
 def academic_year_of(day: date) -> int:
     """学年编号：9 月切换，2026-09 至 2027-08 记为 2026。"""
     return day.year - (day.month < 9)
+
+
+def student_end_for(student: dict, as_of: date) -> date:
+    """学生有效结束日：在读生到 as_of，毕业生到第四学年 6 月 30 日。"""
+    enrolled = as_date(student.get("enrollment_date"))
+    if enrolled is None:
+        return as_of
+    start_year = academic_year_of(enrolled)
+    return min(as_of, date(start_year + 4, 6, 30))
 
 
 def expected_exam_months(enrollment: date, as_of: date) -> list[tuple[int, int]]:
@@ -399,7 +438,9 @@ def check_coverage(students: list[dict], records: dict[str, list[dict]], report:
             pending_set = set(pending)
             missing = [sid for sid in missing if sid not in pending_set]
             report.warning("coverage", "新生第一学期期末考试尚未发生，暂无成绩", pending)
-        report.warning("coverage", f"有学生没有任何 {TABLES[key]} 记录", missing)
+        if key != "library":
+            # 借阅为 0 是低频人群的正常结果，不作为覆盖警告
+            report.warning("coverage", f"有学生没有任何 {TABLES[key]} 记录", missing)
 
     # 2. 每个在读学年至少应有一次考试；只看学年，不要求每学期都排课
     exam_years: dict[str, set[int]] = defaultdict(set)

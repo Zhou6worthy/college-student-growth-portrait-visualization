@@ -8,8 +8,8 @@ from statistics import mean
 
 METRICS = (
     ("academic", "学业表现", 0.40, "各课程历史均分的等权平均"),
-    ("reading", "阅读素养", 0.12, "累计借阅12次为满分参考"),
-    ("sport", "运动健康", 0.12, "最近56天累计运动1200分钟为满分参考"),
+    ("reading", "阅读素养", 0.12, "按已完成学年的年均借阅评分，8本/学年为满分参考"),
+    ("sport", "运动健康", 0.12, "近90天累计运动1800分钟为满分参考"),
     ("routine", "作息规律", 0.12, "早餐消费日覆盖率与非夜宵占比的加权分"),
     ("consumption", "消费理性", 0.12, "正餐、水果和日用品占消费金额的比例"),
     ("diversity", "生活丰富度", 0.12, "消费地点、品类与运动类型的多样性"),
@@ -28,6 +28,30 @@ def grade(enrollment_date, as_of):
     academic_year = lambda d: d.year - (d.month < 9)
     year = academic_year(as_of) - academic_year(enrolled) + 1
     return ("大一", "大二", "大三", "大四")[year - 1] if year <= 4 else "已毕业"
+
+
+YEAR_LABELS = ("大一", "大二", "大三", "大四")
+
+
+def academic_year_number(enrollment_date, ref):
+    """以入学学年为 1，返回 ref 所在的学年编号。"""
+    enrolled = date.fromisoformat(enrollment_date)
+    academic_year = lambda d: d.year - (d.month < 9)
+    return academic_year(ref) - academic_year(enrolled) + 1
+
+
+def academic_year_bounds(enrollment_date, year):
+    """返回第 year 学年的 [9/1, 次年 8/31]。"""
+    enrolled = date.fromisoformat(enrollment_date)
+    start_year = enrolled.year - (enrolled.month < 9) + year - 1
+    return date(start_year, 9, 1), date(start_year + 1, 8, 31)
+
+
+def student_end_date(student, as_of):
+    """学生有效结束日：在读生到 as_of，毕业生到第四学年 6 月 30 日。"""
+    enrolled = date.fromisoformat(student["enrollment_date"])
+    start_year = enrolled.year - (enrolled.month < 9)
+    return min(as_of, date(start_year + 4, 6, 30))
 
 
 def basic_info(student):
@@ -111,28 +135,65 @@ def calculate(student, records, as_of):
             "span_days": span, "coverage_rate": round(len(daily) / span, 4) if daily else 0,
         },
     }
+    end = student_end_date(student, as_of)
     returned_days = [
         (date.fromisoformat(r["return_date"]) - date.fromisoformat(r["borrow_date"])).days
         for r in library if r["return_date"] and date.fromisoformat(r["return_date"]) <= as_of
     ]
-    library_detail = {"top": counts(library, "book_name"), "total": len(library), "avg_days": average(returned_days)}
+    annual_counts = defaultdict(int)
+    for row in library:
+        borrow = date.fromisoformat(row["borrow_date"])
+        year = academic_year_number(student["enrollment_date"], borrow)
+        if 1 <= year <= 4:
+            annual_counts[year] += 1
 
-    start = as_of - timedelta(days=55)
-    weeks = [0] * 8
-    for row in sport:
+    completed_years = [
+        year for year in range(1, 5)
+        if academic_year_bounds(student["enrollment_date"], year)[1] <= as_of
+    ]
+    annual = [
+        {
+            "label": YEAR_LABELS[year - 1],
+            "count": annual_counts[year],
+            "score": round(min(annual_counts[year] / 8, 1) * 100, 2),
+        }
+        for year in completed_years
+    ]
+    annual_avg = average(item["count"] for item in annual)
+    reading_score = average(item["score"] for item in annual) if annual else 0
+    recent_total = sum(
+        1 for row in library
+        if date.fromisoformat(row["borrow_date"]) >= end - timedelta(days=89)
+    )
+    library_detail = {
+        "top": counts(library, "book_name"), "total": len(library), "avg_days": average(returned_days),
+        "recent_total": recent_total, "window_days": 90,
+        "annual": annual, "completed_years": len(annual), "annual_avg": annual_avg,
+    }
+
+    sport_start = end - timedelta(days=89)
+    sport_window = [
+        row for row in sport
+        if sport_start <= date.fromisoformat(row["sport_time"][:10]) <= end
+    ]
+    weeks = [0] * 13
+    for row in sport_window:
         day = date.fromisoformat(row["sport_time"][:10])
-        if day >= start:
-            weeks[(day - start).days // 7] += row["duration_minutes"]
+        index = (day - sport_start).days // 7
+        if 0 <= index < 13:
+            weeks[index] += row["duration_minutes"]
     sport_detail = {
-        "types": counts(sport, "sport_type"), "total_minutes": sum(r["duration_minutes"] for r in sport),
-        "total_calories": sum(r["calories"] for r in sport),
+        "types": counts(sport_window, "sport_type"),
+        "total_minutes": sum(r["duration_minutes"] for r in sport_window),
+        "total_calories": sum(r["calories"] for r in sport_window),
         "weekly": [{"label": f"第{i + 1}周", "value": v} for i, v in enumerate(weeks)],
+        "window_days": 90,
     }
     living_amount = sum((amounts[k] for k in ("正餐", "水果", "日用品")), Decimal(0))
     values = {
         "academic": average(c["value"] for c in courses),
-        "reading": len(library) / 12 * 100,
-        "sport": sum(weeks) / 1200 * 100,
+        "reading": reading_score,
+        "sport": sum(weeks) / 1800 * 100,
         "routine": 100 * (0.7 * breakfast_rate + 0.3 * (1 - night_rate)) if meal_consume else 0,
         "consumption": float(living_amount / total_amount) * 100 if total_amount else 0,
         "diversity": 100 / 3 * (
@@ -141,7 +202,7 @@ def calculate(student, records, as_of):
         ),
     }
     available = {
-        "academic": bool(score), "reading": bool(library), "sport": bool(sport),
+        "academic": bool(score), "reading": bool(library) and bool(annual), "sport": bool(sport),
         "routine": bool(meal_consume), "consumption": bool(consume), "diversity": bool(consume or sport),
     }
     dimensions = [
@@ -153,7 +214,7 @@ def calculate(student, records, as_of):
     level = next((label for threshold, label in [(80, "优秀"), (70, "良好"), (60, "合格"), (0, "待提升")] if total >= threshold)) if weight else "暂无数据"
     tags = []
     for match, label in [
-        (values["academic"] >= 80, "学业稳定"), (len(library) >= 12, "阅读爱好者"),
+        (values["academic"] >= 80, "学业稳定"), (values["reading"] >= 80, "阅读爱好者"),
         (values["sport"] >= 80, "运动达人"), (breakfast_rate >= 0.6 and night_rate <= 0.1, "晨型作息"),
     ]:
         if match:
