@@ -7,6 +7,15 @@ const http = axios.create({
   timeout: 10000,
 })
 
+/**
+ * 静态部署（GitHub Pages 这类没有后端的地方）靠这个开关把请求转给本地 mock。
+ * 先 await 一下，避免第一批请求在适配器装好之前就发到网络上。
+ */
+const offlineReady: Promise<unknown> =
+  import.meta.env.VITE_MOCK_INLINE === 'true'
+    ? import('./offline').then((m) => m.installOfflineMock(http))
+    : Promise.resolve()
+
 function messageOf(data: unknown): string | undefined {
   const payload = data as Partial<ApiResponse<unknown>> | undefined
   return typeof payload?.message === 'string' && payload.message ? payload.message : undefined
@@ -16,6 +25,7 @@ function messageOf(data: unknown): string | undefined {
  * 拆 { code, message, data }。code 非 0 直接抛，页面只接 data 和 error 文案。
  */
 export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+  await offlineReady
   try {
     const res = await http.request<ApiResponse<T>>(config)
     const body = res.data

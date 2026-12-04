@@ -53,6 +53,42 @@ VITE_PROXY_TARGET=http://127.0.0.1:8000   # 关掉 mock 时代理到哪
 
 改完之后建议再跑一遍 `pnpm typecheck`，`data` 为 null 的分支最容易漏。
 
+### 3.1 离线演示版（静态部署用）
+
+GitHub Pages 只托管静态文件，没有 `/api`，所以在静态部署的构建里把 mock 直接打进包里，请求在浏览器内被拦截，不经过网络。
+
+```bash
+cd frontend
+pnpm build:pages      # 读 .env.pages，产物在 dist/
+```
+
+对应两个开关（`.env.pages` 里已经写好）：
+
+| 变量 | 值 | 作用 |
+| --- | --- | --- |
+| `VITE_MOCK_INLINE` | `true` | 用 axios 适配器接管请求，直接交给 `mock/handlers.ts` |
+| `VITE_USE_MOCK` | `false` | 静态部署不需要 Vite 中间件，关掉 |
+| `VITE_BASE` | `/<仓库名>/` | GitHub Pages 项目页挂在子路径下，资源必须按这个前缀加载 |
+
+实现上只多了一个文件 `src/api/offline.ts`：`request.ts` 在 `VITE_MOCK_INLINE=true` 时才动态 `import()` 它，所以正常开发和联调打包时这个模块不会进主包（构建产物里是一个独立的 `offline-*.js`，只有开了开关才加载）。
+
+页面右上角的标签会显示「离线演示」，与「Mock 数据」「真实接口」区分开。
+
+### 3.2 GitHub Pages
+
+仓库里已经有 `.github/workflows/pages.yml`：推送到 `main` / `dev` / `frontend_branch` 且改动过 `frontend/` 时自动构建部署，也可以在 Actions 页手动跑一次。
+
+**首次使用需要在仓库里开一次开关**（有仓库写权限的人操作）：
+
+1. Settings → Pages → Build and deployment → Source 选 **GitHub Actions**；
+2. 推送或手动触发一次工作流；
+3. 部署完成后地址是 `https://<用户名>.github.io/college-student-growth-portrait-visualization/`。
+
+注意两点：
+
+- 部署的是**演示版**，数据来自 mock，不是真实数据库；正式联调验收仍要在本机起 FastAPI；
+- 工作流里的 `VITE_BASE` 用的是 `github.event.repository.name`，仓库改名不用改代码。
+
 ## 4 v0.2 对齐记录（2026-12-04）
 
 契约从 v0.1 升到 v0.2，前端跟着改的地方：

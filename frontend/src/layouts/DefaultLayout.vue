@@ -14,8 +14,10 @@ const activePath = computed(() => {
   return route.path
 })
 
-/** 顶栏右上角的小标签：让演示时一眼看出现在连的是 mock 还是真接口 */
+/** 顶栏右上角的小标签：让演示时一眼看出现在连的是 mock、离线包还是真接口 */
+const offline = import.meta.env.VITE_MOCK_INLINE === 'true'
 const mockMode = import.meta.env.VITE_USE_MOCK !== 'false'
+const modeLabel = offline ? '离线演示' : mockMode ? 'Mock 数据' : '真实接口'
 </script>
 
 <template>
@@ -43,7 +45,7 @@ const mockMode = import.meta.env.VITE_USE_MOCK !== 'false'
         </nav>
 
         <el-tag class="mock-tag" type="info" effect="plain" size="small">
-          {{ mockMode ? 'Mock 数据' : '真实接口' }}
+          {{ modeLabel }}
         </el-tag>
       </div>
     </header>

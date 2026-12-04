@@ -57,6 +57,18 @@ VITE_PROXY_TARGET=http://127.0.0.1:8000   # 关掉 mock 时代理到哪
 
 切真接口：把 `VITE_USE_MOCK` 改成 `false`，确认后端跑在 `VITE_PROXY_TARGET` 上，重启 dev server，页面右上角标签会从「Mock 数据」变成「真实接口」。
 
+## 静态部署（离线演示版）
+
+没有后端的环境（GitHub Pages、任意静态托管）用这个构建：mock 被打进包里，请求在浏览器内拦截。
+
+```bash
+pnpm build:pages     # 读 .env.pages，产物在 dist/
+```
+
+`VITE_MOCK_INLINE=true` 是开关，`VITE_BASE` 控制资源前缀（项目页要写 `/<仓库名>/`）。推送后由 `.github/workflows/pages.yml` 自动部署，首次需要在仓库 Settings → Pages 里把 Source 选成 **GitHub Actions**。细节见 `docs/frontend_dev.md` 的 3.1、3.2 节。
+
+右上角标签这时显示「离线演示」，提醒看的人数据是假的。
+
 ## 页面与接口
 
 | 页面 | 路由 | 接口 |

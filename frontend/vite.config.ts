@@ -20,6 +20,8 @@ export default defineConfig(async ({ mode }) => {
   }
 
   return {
+    // GitHub Pages 的项目页挂在 /<仓库名>/ 下，构建时用 VITE_BASE 覆盖
+    base: env.VITE_BASE || '/',
     plugins,
     resolve: {
       alias: {
