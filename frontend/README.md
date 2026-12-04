@@ -59,15 +59,16 @@ VITE_PROXY_TARGET=http://127.0.0.1:8000   # 关掉 mock 时代理到哪
 
 ## 静态部署（离线演示版）
 
-没有后端的环境（GitHub Pages、任意静态托管）用这个构建：mock 被打进包里，请求在浏览器内拦截。
+没有后端的环境（GitHub Pages、任意静态托管）用这个构建：数据在构建时从 `college_growth.db` 导出，浏览器内直接读 JSON，不经过 `/api`。
 
 ```bash
-pnpm build:pages     # 读 .env.pages，产物在 dist/
+python scripts/export_static_data.py   # 生成 public/data/*.json（复用的 B 的 metrics 计算）
+pnpm build:pages                       # 读 .env.pages，产物在 dist/
 ```
 
-`VITE_MOCK_INLINE=true` 是开关，`VITE_BASE` 控制资源前缀（项目页要写 `/<仓库名>/`）。推送后由 `.github/workflows/pages.yml` 自动部署，首次需要在仓库 Settings → Pages 里把 Source 选成 **GitHub Actions**。细节见 `docs/frontend_dev.md` 的 3.1、3.2 节。
+`VITE_MOCK_INLINE=true` 是开关，`VITE_BASE` 控制资源前缀（项目页要写 `/<仓库名>/`）。推送后由 `.github/workflows/pages.yml` 自动导出数据并部署——CI 里已经串好这两步，本地不改数据只改代码时可以只跑 `pnpm build:pages`（会沿用上次导出的 JSON）。首次需要在仓库 Settings → Pages 里把 Source 选成 **GitHub Actions**。细节见 `docs/frontend_dev.md` 的 3.1、3.2 节。
 
-右上角标签这时显示「离线演示」，提醒看的人数据是假的。
+右上角标签这时显示「离线演示」，提醒看的人这是导出时刻的数据快照。
 
 ## 页面与接口
 

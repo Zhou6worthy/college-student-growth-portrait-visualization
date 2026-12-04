@@ -3,3 +3,6 @@ dist/
 .vite/
 *.local
 .DS_Store
+
+# 静态部署用的数据，由 scripts/export_static_data.py 从 college_growth.db 生成
+public/data/

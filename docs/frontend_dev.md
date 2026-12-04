@@ -55,24 +55,38 @@ VITE_PROXY_TARGET=http://127.0.0.1:8000   # 关掉 mock 时代理到哪
 
 ### 3.1 离线演示版（静态部署用）
 
-GitHub Pages 只托管静态文件，没有 `/api`，所以在静态部署的构建里把 mock 直接打进包里，请求在浏览器内被拦截，不经过网络。
+GitHub Pages 只托管静态文件，跑不了 FastAPI，所以静态构建的数据不是随手编的 mock，而是**从仓库里的 `college_growth.db` 导出的真实结果**：
 
 ```bash
 cd frontend
-pnpm build:pages      # 读 .env.pages，产物在 dist/
+python scripts/export_static_data.py     # 生成 public/data/core.json、details.json
+pnpm build:pages                          # 读 .env.pages，产物在 dist/
 ```
 
-对应两个开关（`.env.pages` 里已经写好）：
+导出脚本复用 B 的 `metrics/` 和 `api/repository.py`，同一个 `as_of` 下算出来的数值与本地起 FastAPI 完全一致。两个文件分工：
+
+| 文件 | 内容 | 大小 |
+| --- | --- | --- |
+| `public/data/core.json` | 筛选枚举、500 个学生的画像与预警原因 | 约 470 KB |
+| `public/data/details.json` | 每个学生的成绩/消费/借阅/运动明细 | 约 950 KB |
+
+`details.json` 只在进入画像页时才请求，列表页和群体分析页不用等它。这两个文件是构建产物，已加进 `frontend/.gitignore`。
+
+浏览器这边由 `src/api/static-data.ts` 按 `api/main.py` 的语义做筛选、分页和聚合（包括「全维度无证据不参与均分」「预警按综合分升序」「专业按码点排序」这些细节），所以页面上看到的数字和真接口对得上。
+
+对应三个开关（`.env.pages` 里已经写好）：
 
 | 变量 | 值 | 作用 |
 | --- | --- | --- |
-| `VITE_MOCK_INLINE` | `true` | 用 axios 适配器接管请求，直接交给 `mock/handlers.ts` |
+| `VITE_MOCK_INLINE` | `true` | 用 axios 适配器接管请求，交给 `static-data.ts` |
 | `VITE_USE_MOCK` | `false` | 静态部署不需要 Vite 中间件，关掉 |
 | `VITE_BASE` | `/<仓库名>/` | GitHub Pages 项目页挂在子路径下，资源必须按这个前缀加载 |
 
-实现上只多了一个文件 `src/api/offline.ts`：`request.ts` 在 `VITE_MOCK_INLINE=true` 时才动态 `import()` 它，所以正常开发和联调打包时这个模块不会进主包（构建产物里是一个独立的 `offline-*.js`，只有开了开关才加载）。
+`mock/` 目录只服务本地开发（`pnpm dev`），静态构建不再引用它：产物里只有一个独立的 `offline-*.js`，正常构建不会打进主包。
 
 页面右上角的标签会显示「离线演示」，与「Mock 数据」「真实接口」区分开。
+
+> 数据不是实时的：导出时刻的库快照。A 重新生成数据后，需要重新导出并提交，或者等 CI 重新构建。
 
 ### 3.2 GitHub Pages
 

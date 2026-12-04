@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "build:pages": "vue-tsc --noEmit && vite build --mode pages",
+    "data:export": "python scripts/export_static_data.py",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit"
   },
