@@ -39,6 +39,15 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Export data from the real SQLite
+        working-directory: frontend
+        # 复用 B 的 metrics/ 计算，导出的数值与本地起 FastAPI 一致
+        run: python scripts/export_static_data.py
+
       - name: Build (offline mock baked in)
         working-directory: frontend
         env:

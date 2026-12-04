@@ -1,11 +1,11 @@
 /**
- * 离线演示用：把 axios 的请求直接交给 mock/handlers 处理，一个字节都不出浏览器。
+ * 静态部署用：把 axios 的请求交给「从真实库导出的静态数据」处理，不联网。
  * 只有 VITE_MOCK_INLINE=true 时 request.ts 才会把它动态加载进来，
- * 正常开发和联调（走 vite 中间件或真接口）不会加载这个文件。
+ * 正常开发和联调不会加载这个文件。
  */
 
 import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios'
-import { delayMs, resolveApi } from '../../mock/handlers'
+import { resolveStatic } from './static-data'
 
 const BASE = 'http://offline.local'
 
@@ -23,12 +23,10 @@ const adapter: AxiosAdapter = async (config) => {
     }
   }
 
-  const result = resolveApi(url.pathname, params)
-  // 留一点延迟，页面上的 loading 状态才看得出来
-  await new Promise((resolve) => setTimeout(resolve, delayMs))
+  const result = await resolveStatic(url.pathname, params)
 
-  // 注意：这里固定回 200，错误码放在 body.code 里，
-  // 由 request.ts 统一抛，跟真实接口的 {code,message,data} 处理路径一致。
+  // 固定回 200，错误码放在 body.code 里，由 request.ts 统一抛，
+  // 跟真实接口 {code,message,data} 的处理路径保持一致。
   return {
     data: result.body,
     status: 200,

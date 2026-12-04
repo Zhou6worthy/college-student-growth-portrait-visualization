@@ -236,6 +236,8 @@ mock 由 Vite 中间件提供，`dev` 与 `preview` 都生效，路径、返回�
 
 切换只改环境变量 `VITE_USE_MOCK`，`src/` 下没有任何代码依赖 mock。这也是 `mock/` 目录可以整体删除的原因。
 
+静态部署（GitHub Pages）没有后端，走的是另一条路：构建前用 `scripts/export_static_data.py` 调 B 的 `metrics/`，把真实库的计算结果导出成 `public/data/*.json`；浏览器里由 `src/api/static-data.ts` 按 `api/main.py` 的语义做筛选与聚合。这条链路保留了真实数据与真实口径，代价是数据为导出时刻的快照，不能实时更新。详见 `docs/frontend_dev.md` 第 3.1 节。
+
 ## 6 界面与交互规范
 
 | 项目 | 规范 |
