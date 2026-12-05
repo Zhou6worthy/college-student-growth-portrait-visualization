@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import * as echarts from 'echarts'
+import echarts from '@/plugins/echarts'
 import type { EChartsOption } from 'echarts'
 
 const props = withDefaults(

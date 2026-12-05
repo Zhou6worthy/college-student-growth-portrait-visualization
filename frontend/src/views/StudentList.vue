@@ -139,7 +139,7 @@ function barColor(score: number) {
         </el-table-column>
         <el-table-column label="操作" width="110" align="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="openRow(row)">查看画像</el-button>
+            <el-button link type="primary" @click.stop="openRow(row as StudentRow)">查看画像</el-button>
           </template>
         </el-table-column>
 
