@@ -16,6 +16,22 @@ from faker import Faker
 
 fake = Faker('zh_CN')
 
+# 性别与名字分开生成：先定性别，再从对应性别的名字库取
+MALE_GIVEN_NAMES = [
+    '伟', '强', '磊', '军', '洋', '勇', '杰', '涛', '斌', '超',
+    '明', '刚', '平', '辉', '鹏', '华', '飞', '鑫', '波', '宇',
+    '浩', '凯', '健', '俊', '帆', '旭', '宁', '龙', '林', '峰',
+    '阳', '亮', '帅', '毅', '坤', '霖', '晨', '昊', '子轩', '浩然',
+    '俊杰', '宇航', '志强', '文博', '嘉豪', '天佑', '思远', '博文', '泽宇', '子豪',
+]
+FEMALE_GIVEN_NAMES = [
+    '芳', '娜', '敏', '静', '丽', '艳', '娟', '霞', '秀', '玲',
+    '燕', '红', '梅', '兰', '琴', '萍', '慧', '洁', '琳', '雪',
+    '颖', '倩', '婷', '怡', '欣', '悦', '妍', '瑶', '萱', '莉',
+    '媛', '薇', '晶', '璐', '蕊', '馨', '月', '晴', '岚', '佳',
+    '子涵', '雨欣', '梦洁', '思琪', '静怡', '欣怡', '诗涵', '嘉怡', '雅静', '雨桐',
+]
+
 # 培养方案：大一、大二全专业共用；大三 2 门共同课 + 1 门专业必修；大四 3 门专业必修。
 # 学年编号 1=大一，2=大二，3=大三，4=大四；均由入学日期推算。
 COMMON_COURSES = {
@@ -159,17 +175,23 @@ def generate_student_basic(num_students=500, as_of: date | None = None):
     # 打乱顺序，这样学号和专业就不会呈现出“前128个都是计科”的规律
     random.shuffle(majors_pool)
 
+    used_names: set[str] = set()
+
     for i in range(num_students):
         while True:
             enroll_year = random.choice([as_of.year - 3, as_of.year - 2, as_of.year - 1, as_of.year])
-            enroll_month, enroll_day = random.choice([(2, 27), (9, 4)])
-            enrollment_date = date(enroll_year, enroll_month, enroll_day)
+            enrollment_date = date(enroll_year, 9, 2)
             if enrollment_date <= as_of:
                 break
 
         student_id = f"{enroll_year}{i + 1:04d}"
         gender = random.choice(['男', '女'])
-        name = fake.name_male() if gender == "男" else fake.name_female()
+        given_names = MALE_GIVEN_NAMES if gender == '男' else FEMALE_GIVEN_NAMES
+        for _ in range(50):
+            name = fake.last_name() + random.choice(given_names)
+            if name not in used_names:
+                break
+        used_names.add(name)
         major = majors_pool[i]
 
         students.append({
@@ -479,6 +501,9 @@ def generate_library_record(df_basic, as_of: date | None = None):
             list(LIBRARY_PROFILES), weights=list(LIBRARY_PROFILES.values()), k=1
         )[0]
         start_year = enrolled.year - (enrolled.month < 9)
+        # 每人固定几本“常借书”，让同一本书可以重复借阅，而不是完全随机
+        favorite_books = random.sample(books, k=min(6, len(books)))
+        used_loans: set[tuple[str, date]] = set()
 
         for year in range(1, 5):
             ay_start = date(start_year + year - 1, 9, 1)
@@ -496,7 +521,9 @@ def generate_library_record(df_basic, as_of: date | None = None):
             planned = _zip_sample(zero_prob, lam, cap)
             keep_rate = min(active_days / 365, 1.0)
             kept = sum(random.random() < keep_rate for _ in range(planned))
-            windows = _semester_windows(active_start, active_end)
+            # 留出至少 5 天归还时间；借阅窗口最晚到学生结束日前 5 天
+            latest = min(active_end, end - timedelta(days=5))
+            windows = _semester_windows(active_start, latest)
             if not windows:
                 continue
 
@@ -504,15 +531,26 @@ def generate_library_record(df_basic, as_of: date | None = None):
                 borrow_date = _random_semester_date(windows)
                 if borrow_date is None:
                     break
-                return_date = borrow_date + timedelta(days=random.randint(5, 30))
-                if return_date > end:
-                    return_date = None
+                max_days = min(30, (end - borrow_date).days)
+                if max_days < 5:
+                    continue
+                return_date = borrow_date + timedelta(days=random.randint(5, max_days))
+
+                for _ in range(20):
+                    book_name = (
+                        random.choice(favorite_books)
+                        if random.random() < 0.65
+                        else random.choice(books)
+                    )
+                    if (book_name, borrow_date) not in used_loans:
+                        break
+                used_loans.add((book_name, borrow_date))
 
                 libraries.append({
                     "record_id": f"L{record_counter:05d}",
                     "student_id": student_id,
                     "name": info["name"],
-                    "book_name": random.choice(books),
+                    "book_name": book_name,
                     "borrow_date": borrow_date,
                     "return_date": return_date,
                 })

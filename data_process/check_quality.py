@@ -240,6 +240,8 @@ def check_students(students: list[dict], report: Report, as_of: date) -> None:
             report.warning("student_field", "专业不在约定的五个专业内", [f"{sid}:{s.get('major')}"])
         if enrollment is None:
             report.error("student_field", "入学日期格式不是 YYYY-MM-DD", [f"{sid}:{s.get('enrollment_date')}"])
+        elif (enrollment.month, enrollment.day) != (9, 2):
+            report.error("student_field", "入学日期不是统一的 9 月 2 日", [f"{sid}:{enrollment}"])
         elif enrollment > as_of:
             report.warning("student_field", "入学日期晚于参考日期（未入学）", [f"{sid}:{enrollment}"])
 
@@ -336,8 +338,13 @@ def check_library(students: list[dict], rows: list[dict], report: Report, as_of:
             report.error("library_date", "借阅日期晚于学生有效结束日（毕业后）", [f"{sid}:{borrow}>{end_by_student[sid]}"])
         if not is_semester_date(borrow):
             report.error("library_term", "借阅日期落在寒暑假", [f"{sid}:{borrow}"])
-        if returned is not None and sid in end_by_student and returned > end_by_student[sid]:
-            report.error("library_date", "归还日期晚于学生有效结束日", [f"{sid}:{returned}>{end_by_student[sid]}"])
+        if returned is None:
+            report.error("library_date", "借阅未归还（应在 30 天内归还）", [f"{sid}:{borrow}"])
+        else:
+            if (returned - borrow).days > 30:
+                report.error("library_date", "借阅超过 30 天", [f"{sid}:{borrow}>{returned}"])
+            if sid in end_by_student and returned > end_by_student[sid]:
+                report.error("library_date", "归还日期晚于学生有效结束日", [f"{sid}:{returned}>{end_by_student[sid]}"])
         if r.get("name") != names.get(sid):
             report.error("name_consistency", "借阅表姓名与学生表不一致", [f"{sid}:{r.get('name')}/{names.get(sid)}"])
 
