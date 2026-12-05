@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from api.repository import Repository  # noqa: E402
 from metrics import calculate  # noqa: E402
-from metrics.growth import METRICS  # noqa: E402
+from metrics.growth import METRICS, METRIC_VERSION  # noqa: E402
 
 
 def main() -> None:
@@ -40,7 +40,7 @@ def main() -> None:
 
     core = {
         "as_of": as_of.isoformat(),
-        "metric_version": "v1",
+        "metric_version": METRIC_VERSION,
         "filters": repo.filters(),
         "metrics": [{"key": key, "label": label, "desc": desc} for key, label, _weight, desc in METRICS],
         "students": [{"portrait": r["portrait"], "reason": r["reason"]} for r in results],

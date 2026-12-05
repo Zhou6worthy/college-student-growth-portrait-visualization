@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from api.main import create_app
 from metrics import calculate
-from metrics.growth import grade
+from metrics.growth import _balanced_diversity, grade
 
 AS_OF = date(2026, 11, 12)
 STUDENT = {"student_id": "20250001", "name": "测试甲", "gender": "女", "major": "软件工程", "enrollment_date": "2025-09-04"}
@@ -59,10 +59,39 @@ def fixture_db(path, empty=False):
 class MetricTests(unittest.TestCase):
     def test_hand_calculated_six_dimensions(self):
         result = calculate(STUDENT, sample_records(), AS_OF)
-        self.assertEqual([m["value"] for m in result["portrait"]["metrics"]], [70, 12.5, 6.67, 50, 50.5, 35])
-        self.assertEqual(result["portrait"]["total_score"], 46.56)
+        self.assertEqual([m["value"] for m in result["portrait"]["metrics"]], [70, 12.5, 6.67, 50, 50.5, 40.83])
+        self.assertEqual(result["portrait"]["total_score"], 47.26)
         self.assertEqual(result["portrait"]["level"], "待提升")
         self.assertEqual(result["reason"], "综合分偏低")
+
+    def test_life_diversity_rewards_balance_not_record_count(self):
+        def rows(counts):
+            return [{"category": str(i)} for i, n in enumerate(counts) for _ in range(n)]
+
+        self.assertEqual(_balanced_diversity([], "category", 5), 0)
+        self.assertEqual(_balanced_diversity(rows([100]), "category", 5), 0)
+        self.assertEqual(_balanced_diversity(rows([2] * 5), "category", 5), 1)
+        balanced = _balanced_diversity(rows([2, 2, 2]), "category", 5)
+        self.assertGreater(balanced, _balanced_diversity(rows([14, 1, 1]), "category", 5))
+        self.assertEqual(balanced, _balanced_diversity(rows([20, 20, 20]), "category", 5))
+
+    def test_life_diversity_recent_window_and_missing_evidence(self):
+        records = sample_records()
+        records["consume"][0]["consume_time"] = "2026-08-15 07:00:00"
+        records["sport"][0]["sport_time"] = "2026-08-15 17:00:00"
+        portrait = calculate(STUDENT, records, AS_OF)["portrait"]
+        self.assertEqual(portrait["metric_version"], "v2")
+        self.assertEqual(portrait["metrics"][-1]["value"], 40.83)
+
+        records["consume"][0]["consume_time"] = "2026-08-14 07:00:00"
+        records["sport"][0]["sport_time"] = "2026-08-14 17:00:00"
+        portrait = calculate(STUDENT, records, AS_OF)["portrait"]
+        self.assertEqual(portrait["metrics"][-1]["value"], 0)
+        self.assertNotIn("diversity", portrait["missing_metrics"])  # one recent category
+        records["consume"][1]["consume_time"] = "2026-11-13 22:00:00"
+        portrait = calculate(STUDENT, records, AS_OF)["portrait"]
+        self.assertIn("diversity", portrait["missing_metrics"])
+        self.assertNotIn("consumption", portrait["missing_metrics"])
 
     def test_empty_evidence_does_not_trigger_alert(self):
         result = calculate(STUDENT, {}, AS_OF)
@@ -265,7 +294,7 @@ class ApiTests(unittest.TestCase):
     def test_group_averages_exclude_missing_and_alert_count_matches(self):
         result = self.get("/api/analytics/overview")
         self.assertEqual(result["students"], 2)
-        self.assertEqual(result["avg_score"], 46.56)
+        self.assertEqual(result["avg_score"], 47.26)
         self.assertEqual(result["top_major"], "软件工程")
         self.assertEqual(result["alert_count"], len(self.get("/api/analytics/alerts")))
         self.assertEqual(result["avg_metrics"][0]["value"], 70)
