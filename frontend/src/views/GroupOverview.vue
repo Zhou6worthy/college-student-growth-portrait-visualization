@@ -107,6 +107,20 @@ watch(alertCategories, (list) => {
   alertFilters.value = fallback ? [fallback] : []
 })
 
+// 名单最多一百多行，一次全渲染在低端设备上滚动会卡，这里做前端分页
+const ALERT_PAGE_SIZE = 10
+const alertPage = ref(1)
+
+const pagedAlerts = computed(() => {
+  const start = (alertPage.value - 1) * ALERT_PAGE_SIZE
+  return visibleAlerts.value.slice(start, start + ALERT_PAGE_SIZE)
+})
+
+// 换筛选条件后结果集变了，页码要回到第一页
+watch(visibleAlerts, () => {
+  alertPage.value = 1
+})
+
 /** 专业排行：横向条形图，从低到高排，最高的在最上面 */
 const majorBarOption = computed<EChartsOption | null>(() => {
   const rows = data.value?.majors
@@ -332,7 +346,7 @@ const majorRows = computed(() =>
           </el-select>
         </div>
 
-        <el-table v-loading="loading" :data="visibleAlerts" style="width: 100%" max-height="420">
+        <el-table v-loading="loading" :data="pagedAlerts" style="width: 100%">
           <el-table-column prop="id" label="学号" width="130" />
           <el-table-column prop="name" label="姓名" width="100" />
           <el-table-column prop="major" label="专业" min-width="180" show-overflow-tooltip />
@@ -351,6 +365,17 @@ const majorRows = computed(() =>
             <el-empty :image-size="60" description="暂无预警学生" />
           </template>
         </el-table>
+
+        <div v-if="visibleAlerts.length > ALERT_PAGE_SIZE" class="alert-pager">
+          <el-pagination
+            v-model:current-page="alertPage"
+            :page-size="ALERT_PAGE_SIZE"
+            :total="visibleAlerts.length"
+            layout="prev, pager, next"
+            background
+            small
+          />
+        </div>
       </section>
     </template>
   </div>
@@ -431,6 +456,12 @@ const majorRows = computed(() =>
 
 .alert-select {
   width: 240px;
+}
+
+.alert-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 12px 2px;
 }
 
 @media (max-width: 1000px) {
