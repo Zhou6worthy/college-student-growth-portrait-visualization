@@ -1,13 +1,11 @@
 name: Deploy frontend demo
 
-# 只部署前端：把 mock 打进包里，不需要后端和数据库。
-# 触发：三个分支上动过 frontend/ 就重新构建，也可以在 Actions 页面手动跑一次。
+# 只部署前端：数据在构建时从 college_growth.db 导出，不需要后端。
+# 触发：main 有任何改动就重新构建（A 重新生成数据时也必须触发，否则线上还是旧快照），
+#      也可以在 Actions 页面手动跑一次。
 on:
   push:
-    branches: [main, dev, frontend_branch]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/pages.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
