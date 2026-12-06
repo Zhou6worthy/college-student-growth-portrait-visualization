@@ -62,7 +62,7 @@ class MetricTests(unittest.TestCase):
         self.assertEqual([m["value"] for m in result["portrait"]["metrics"]], [70, 12.5, 6.67, 50, 50.5, 40.83])
         self.assertEqual(result["portrait"]["total_score"], 47.26)
         self.assertEqual(result["portrait"]["level"], "待提升")
-        self.assertEqual(result["reason"], "综合分偏低")
+        self.assertEqual(result["reason"], "综合分偏低 / 运动不足预警")
 
     def test_life_diversity_rewards_balance_not_record_count(self):
         def rows(counts):
@@ -175,6 +175,15 @@ class MetricTests(unittest.TestCase):
         portrait = calculate(STUDENT, records, AS_OF)["portrait"]
         self.assertIn("routine", portrait["missing_metrics"])
         self.assertNotIn("consumption", portrait["missing_metrics"])
+
+    def test_sport_alert_strict_threshold(self):
+        records = sample_records()
+        records["sport"][0]["duration_minutes"] = 359  # 19.94 分
+        self.assertIn("运动不足预警", calculate(STUDENT, records, AS_OF)["reason"])
+        records["sport"][0]["duration_minutes"] = 360  # 20 分，不报
+        self.assertNotIn("运动不足预警", calculate(STUDENT, records, AS_OF)["reason"])
+        records["sport"] = []
+        self.assertNotIn("运动不足预警", calculate(STUDENT, records, AS_OF)["reason"])
 
     def test_zero_amount_is_finite(self):
         records = sample_records()

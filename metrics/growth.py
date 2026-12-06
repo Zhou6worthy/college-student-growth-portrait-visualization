@@ -241,6 +241,9 @@ def calculate(student, records, as_of):
         reasons.append("学业预警")
     if weight and total < 60:
         reasons.append("综合分偏低")
+    # 严格阈值：有运动证据且近90天运动分 < 20 才单独报运动不足
+    if available["sport"] and values["sport"] < 20:
+        reasons.append("运动不足预警")
     return {
         "portrait": {"basic": basic_info(student), "total_score": total, "level": level, "tags": tags,
                      "metrics": dimensions, "missing_metrics": [key for key in values if not available[key]],
