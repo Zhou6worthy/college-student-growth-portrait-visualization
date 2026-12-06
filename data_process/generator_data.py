@@ -64,6 +64,27 @@ MAJOR_COURSES = {
 }
 
 
+# 课程难度权重：0.9 易、1.0 中、1.1 难、1.2 极难。
+# 分数区间随难度下移，但区间整体高于原来的 35-100 随机分布，用来减少“随便一门课挂科”。
+COURSE_DIFFICULTY = {
+    '高等数学': 1.1, '大学英语': 0.9, '程序设计基础': 0.9,
+    '数据结构': 1.1, '计算机组成原理': 1.2, '操作系统': 1.0,
+    '计算机网络': 1.0, '数据库原理': 1.0,
+    '离散数学': 1.1, '算法设计与分析': 1.2, '计算机图形学': 1.1, '编译原理': 1.2,
+    '软件测试': 1.0, '需求工程': 0.9, '软件项目管理': 0.9, '软件体系结构': 1.0,
+    '模式识别': 1.2, '自然语言处理': 1.2, '计算机视觉': 1.1, '强化学习': 1.2,
+    '数据挖掘': 1.1, '大数据技术': 1.0, '统计学': 1.1, '数据可视化': 0.9,
+    '密码学': 1.1, '网络攻防': 1.1, '信息安全': 1.0, '逆向工程': 1.2,
+}
+
+DIFFICULTY_RANGES = {
+    0.9: (70, 96),
+    1.0: (63, 92),
+    1.1: (57, 86),
+    1.2: (51, 82),
+}
+
+
 def courses_for_year(major: str, year: int) -> list[str]:
     """返回某专业某学年应修的新课程；1-2 学年全专业一致。"""
     if year in (1, 2):
@@ -211,8 +232,9 @@ def generate_score_record(df_basic, as_of: date | None = None):
     规则：
     1. 大一到大四各 3 门课，同一年所有考试日期取同一套课；
     2. 每门课每学年只出一次成绩，考试日期从该学年已有日期中随机挑；
-    3. 成绩 >= 60 视为通过，不再重修；< 60 推迟到下一学年并重新考试；
-    4. 只生成第 1-4 学年的成绩；毕业后（第 5 学年及以后）不再安排考试，
+    3. 每门课按难度权重取分数区间：0.9→70-96、1.0→63-92、1.1→57-86、1.2→51-82；
+    4. 成绩 >= 60 视为通过，不再重修；< 60 推迟到下一学年并重新考试；
+    5. 只生成第 1-4 学年的成绩；毕业后（第 5 学年及以后）不再安排考试，
        但在校期间的 4 年成绩保留。
     """
     as_of = _reference(as_of)
@@ -222,8 +244,7 @@ def generate_score_record(df_basic, as_of: date | None = None):
 
     for student_id, info in student_info.items():
         enrolled: date = info["enrollment_date"]
-        ability = random.uniform(52, 86)
-        course_bias: dict[str, float] = {}
+        ability_shift = random.uniform(-6, 6)
         pending_retakes: set[str] = set()  # 上一学年挂科、本学年要重修的课程
 
         exams = _semester_exam_dates(enrolled, as_of)
@@ -244,14 +265,14 @@ def generate_score_record(df_basic, as_of: date | None = None):
 
             for course in all_courses:
                 exam_date = random.choice(exam_dates)
-                if course not in course_bias:
-                    course_bias[course] = random.uniform(-8, 8)
+                difficulty = COURSE_DIFFICULTY.get(course, 1.0)
+                low, high = DIFFICULTY_RANGES[difficulty]
 
-                # 重修生给一点提升（补考效应），但仍有可能再次挂科
+                # 重修生给一点提升（补考效应），但仍受该课程难度区间约束
                 retake_bonus = 5 if course in pending_retakes else 0
-                raw = ability + course_bias[course] + random.gauss(0, 5) + retake_bonus
-                score = round(raw)
-                score = max(35, min(100, score))
+                mid = (low + high) / 2 + ability_shift
+                score = round(mid + random.gauss(0, 5) + retake_bonus)
+                score = max(low, min(high, score))
 
                 scores.append({
                     "record_id": f"S{record_counter:05d}",
