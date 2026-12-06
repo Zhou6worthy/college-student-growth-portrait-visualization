@@ -1,0 +1,6 @@
+# pnpm 11 使用 allowBuilds 批准依赖的构建脚本；
+# esbuild 需要 postinstall 下载对应平台的二进制，否则 Vite 构建会失败。
+packages:
+  - .
+allowBuilds:
+  esbuild: true
