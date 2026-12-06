@@ -70,7 +70,7 @@ const SPORT_TYPES = ['跑步', '篮球', '羽毛球', '游泳', '健身']
 
 const NOW = new Date()
 const THIS_YEAR = NOW.getFullYear()
-const METRIC_VERSION = 'v1'
+const METRIC_VERSION = 'v2-mock'
 
 /* ------------------------------ 表结构 ------------------------------ */
 
@@ -141,7 +141,7 @@ const METRIC_META: { key: RawMetric['key']; label: string; desc: string }[] = [
   { key: 'sport', label: '运动健康', desc: '运动时长、频次与消耗热量的综合得分' },
   { key: 'routine', label: '作息规律', desc: '早餐覆盖率与夜宵占比折算的作息得分' },
   { key: 'consumption', label: '消费理性', desc: '日均消费与合理区间的偏离度' },
-  { key: 'diversity', label: '生活丰富度', desc: '消费场景、消费品类与运动类型的多样性' },
+  { key: 'diversity', label: '生活丰富度', desc: '近90天消费地点、消费品类和运动类型的次数分布均衡度' },
 ]
 
 const GRADE_TEXT = ['大一', '大二', '大三', '大四']
@@ -295,6 +295,14 @@ export const STUDENT_MAP = new Map(STUDENTS.map((s) => [s.basic.student_id, s]))
 
 /* ------------------------------ 指标计算 ------------------------------ */
 
+function balancedDiversity(categories: string[], categoryLimit: number): number {
+  if (!categories.length) return 0
+  const counts = new Map<string, number>()
+  for (const category of categories) counts.set(category, (counts.get(category) ?? 0) + 1)
+  const squaredCounts = [...counts.values()].reduce((sum, count) => sum + count * count, 0)
+  return Math.min((1 - squaredCounts / categories.length ** 2) / (1 - 1 / categoryLimit), 1)
+}
+
 function metricsOf(rec: StudentRecord): { metrics: RawMetric[]; missing: MetricKey[] } {
   const { scores, consumes, libraries, sports } = rec
 
@@ -322,11 +330,15 @@ function metricsOf(rec: StudentRecord): { metrics: RawMetric[]; missing: MetricK
   const avgDaily = days.size ? totalAmount / days.size : 0
   const consumption = clamp(100 - Math.abs(avgDaily - 30) * 2.2)
 
-  // 丰富度：消费场景 + 品类 + 运动类型的多样性（分母取「理论最大值」，避免人人满分）
-  const locations = new Set(consumes.map((c) => c.location)).size
-  const categories = new Set(consumes.map((c) => c.item_category)).size
-  const sportTypes = new Set(sports.map((c) => c.sport_type)).size
-  const diversity = clamp((locations / 8) * 35 + (categories / 7) * 35 + (sportTypes / 6) * 30)
+  // 与 metrics/growth.py 使用同一套丰富度公式；此处数据为开发用的模拟记录。
+  const windowStart = dateStr(daysAgoDate(89))
+  const recentConsumes = consumes.filter((c) => c.date >= windowStart && c.date <= AS_OF)
+  const recentSports = sports.filter((s) => s.daysAgo >= 0 && s.daysAgo <= 89)
+  const diversity = (100 / 3) * (
+    balancedDiversity(recentConsumes.map((c) => c.location), 6)
+    + balancedDiversity(recentConsumes.map((c) => c.item_category), 5)
+    + balancedDiversity(recentSports.map((s) => s.sport_type), 5)
+  )
 
   const values: Record<MetricKey, number> = {
     academic,
@@ -343,7 +355,7 @@ function metricsOf(rec: StudentRecord): { metrics: RawMetric[]; missing: MetricK
   if (!libraries.length) missing.push('reading')
   if (!sports.length) missing.push('sport')
   if (!consumes.length) missing.push('routine', 'consumption')
-  if (!consumes.length && !sports.length) missing.push('diversity')
+  if (!recentConsumes.length && !recentSports.length) missing.push('diversity')
 
   const metrics = METRIC_META.map((meta) => ({ ...meta, value: Math.round(values[meta.key]) }))
   return { metrics, missing }

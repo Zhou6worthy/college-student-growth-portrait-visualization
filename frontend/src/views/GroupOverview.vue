@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { api } from '@/api'
 import { GRADES } from '@/constants'
@@ -54,6 +54,72 @@ function reset() {
 
 const majorCount = computed(() => data.value?.majors.length ?? 0)
 const isEmpty = computed(() => !loading.value && !!data.value && data.value.overview.students === 0)
+
+/** 接口把多个原因拼成「学业预警 / 综合分偏低」，这里按分隔符拆成独立标签 */
+const ALERT_SEPARATOR = ' / '
+
+function reasonTags(reason: string): string[] {
+  return reason
+    .split(ALERT_SEPARATOR)
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+}
+
+/** 下拉选项：综合分偏低排第一（默认看它），学业预警其次，其余按命中人数排 */
+const alertCategories = computed(() => {
+  const rows = data.value?.alerts ?? []
+  const counter = new Map<string, number>()
+  rows.forEach((row) => reasonTags(row.reason).forEach((tag) => counter.set(tag, (counter.get(tag) ?? 0) + 1)))
+
+  const preferred = ['综合分偏低', '学业预警']
+  return [...counter.entries()]
+    .sort((a, b) => {
+      const rankA = preferred.indexOf(a[0])
+      const rankB = preferred.indexOf(b[0])
+      const ra = rankA === -1 ? preferred.length : rankA
+      const rb = rankB === -1 ? preferred.length : rankB
+      return ra - rb || b[1] - a[1]
+    })
+    .map(([label, count]) => ({ label, value: label, count }))
+})
+
+/** 多选：选一个就是那类，两个都选就是「同时命中」的交集 */
+const alertFilters = ref<string[]>(['综合分偏低'])
+
+const visibleAlerts = computed(() => {
+  const rows = data.value?.alerts ?? []
+  if (!alertFilters.value.length) return rows
+  return rows.filter((row) => {
+    const tags = reasonTags(row.reason)
+    return alertFilters.value.every((tag) => tags.includes(tag))
+  })
+})
+
+// 切了顶部筛选后，已选的类别可能整个不存在了：能留的留下，一个都不剩就回到默认
+watch(alertCategories, (list) => {
+  const valid = list.map((item) => item.value)
+  const kept = alertFilters.value.filter((value) => valid.includes(value))
+  if (kept.length) {
+    alertFilters.value = kept
+    return
+  }
+  const fallback = valid.includes('综合分偏低') ? '综合分偏低' : valid[0]
+  alertFilters.value = fallback ? [fallback] : []
+})
+
+// 名单最多一百多行，一次全渲染在低端设备上滚动会卡，这里做前端分页
+const ALERT_PAGE_SIZE = 10
+const alertPage = ref(1)
+
+const pagedAlerts = computed(() => {
+  const start = (alertPage.value - 1) * ALERT_PAGE_SIZE
+  return visibleAlerts.value.slice(start, start + ALERT_PAGE_SIZE)
+})
+
+// 换筛选条件后结果集变了，页码要回到第一页
+watch(visibleAlerts, () => {
+  alertPage.value = 1
+})
 
 /** 专业排行：横向条形图，从低到高排，最高的在最上面 */
 const majorBarOption = computed<EChartsOption | null>(() => {
@@ -253,11 +319,34 @@ const majorRows = computed(() =>
       </section>
 
       <section class="panel table-panel">
-        <div class="panel-head">
-          <h3 class="panel-title">预警名单</h3>
-          <span class="text-muted">按综合分从低到高，供辅导员干预参考</span>
+        <div class="panel-head alert-head">
+          <div class="alert-head-left">
+            <h3 class="panel-title">预警名单</h3>
+            <span class="text-muted">
+              {{ visibleAlerts.length }} 人{{ alertFilters.length > 1 ? '（同时命中）' : '' }} ·
+              按综合分从低到高
+            </span>
+          </div>
+          <el-select
+            v-model="alertFilters"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            clearable
+            size="small"
+            placeholder="全部原因"
+            class="alert-select"
+          >
+            <el-option
+              v-for="item in alertCategories"
+              :key="item.value"
+              :label="`${item.label}（${item.count}）`"
+              :value="item.value"
+            />
+          </el-select>
         </div>
-        <el-table v-loading="loading" :data="data?.alerts ?? []" style="width: 100%" max-height="420">
+
+        <el-table v-loading="loading" :data="pagedAlerts" style="width: 100%">
           <el-table-column prop="id" label="学号" width="130" />
           <el-table-column prop="name" label="姓名" width="100" />
           <el-table-column prop="major" label="专业" min-width="180" show-overflow-tooltip />
@@ -276,6 +365,17 @@ const majorRows = computed(() =>
             <el-empty :image-size="60" description="暂无预警学生" />
           </template>
         </el-table>
+
+        <div v-if="visibleAlerts.length > ALERT_PAGE_SIZE" class="alert-pager">
+          <el-pagination
+            v-model:current-page="alertPage"
+            :page-size="ALERT_PAGE_SIZE"
+            :total="visibleAlerts.length"
+            layout="prev, pager, next"
+            background
+            small
+          />
+        </div>
       </section>
     </template>
   </div>
@@ -340,6 +440,28 @@ const majorRows = computed(() =>
 
 .score {
   font-weight: 600;
+}
+
+/* 预警名单头部：左边标题+人数，右边原因下拉 */
+.alert-head {
+  align-items: center;
+}
+
+.alert-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.alert-select {
+  width: 240px;
+}
+
+.alert-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 12px 2px;
 }
 
 @media (max-width: 1000px) {

@@ -153,7 +153,7 @@
       { "key": "sport",       "label": "运动健康",   "value": 83, "desc": "运动时长、频次与消耗热量的综合得分" },
       { "key": "routine",     "label": "作息规律",   "value": 78, "desc": "早餐覆盖率与夜宵占比折算的作息得分" },
       { "key": "consumption", "label": "消费理性",   "value": 66, "desc": "正餐、水果和日用品占消费金额的比例" },
-      { "key": "diversity",   "label": "生活丰富度", "value": 71, "desc": "消费场景、消费品类与运动类型的多样性" }
+      { "key": "diversity",   "label": "生活丰富度", "value": 71, "desc": "近90天消费地点、消费品类和运动类型的次数分布均衡度" }
     ]
   }
 }

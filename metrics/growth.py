@@ -6,13 +6,15 @@ from decimal import Decimal
 from math import isfinite
 from statistics import mean
 
+METRIC_VERSION = "v2"
+
 METRICS = (
     ("academic", "学业表现", 0.40, "各课程历史均分的等权平均"),
     ("reading", "阅读素养", 0.12, "按已完成学年的年均借阅评分，8本/学年为满分参考"),
     ("sport", "运动健康", 0.12, "近90天累计运动1800分钟为满分参考"),
     ("routine", "作息规律", 0.12, "早餐消费日覆盖率与非夜宵占比的加权分"),
     ("consumption", "消费理性", 0.12, "正餐、水果和日用品占消费金额的比例"),
-    ("diversity", "生活丰富度", 0.12, "消费地点、品类与运动类型的多样性"),
+    ("diversity", "生活丰富度", 0.12, "近90天消费地点、消费品类和运动类型的次数分布均衡度"),
 )
 
 
@@ -73,6 +75,16 @@ def grouped_values(rows, key, value):
 def counts(rows, field):
     counter = Counter(row[field] for row in rows)
     return [{"label": key, "value": value} for key, value in sorted(counter.items(), key=lambda p: (-p[1], p[0]))]
+
+
+def _balanced_diversity(rows, field, category_limit):
+    """Normalized Simpson diversity: repeated records in one category do not add breadth."""
+    counts = Counter(row[field] for row in rows)
+    total = sum(counts.values())
+    if not total:
+        return 0
+    # Do not exceed 100 if the source taxonomy grows beyond its current reference.
+    return min((1 - sum(n * n for n in counts.values()) / (total * total)) / (1 - 1 / category_limit), 1)
 
 
 def calculate(student, records, as_of):
@@ -176,6 +188,10 @@ def calculate(student, records, as_of):
         row for row in sport
         if sport_start <= date.fromisoformat(row["sport_time"][:10]) <= end
     ]
+    consume_window = [
+        row for row in consume
+        if sport_start <= date.fromisoformat(row["consume_time"][:10]) <= end
+    ]
     weeks = [0] * 13
     for row in sport_window:
         day = date.fromisoformat(row["sport_time"][:10])
@@ -197,13 +213,14 @@ def calculate(student, records, as_of):
         "routine": 100 * (0.7 * breakfast_rate + 0.3 * (1 - night_rate)) if meal_consume else 0,
         "consumption": float(living_amount / total_amount) * 100 if total_amount else 0,
         "diversity": 100 / 3 * (
-            min(len({r["location"] for r in consume}) / 5, 1)
-            + min(len(category_counts) / 5, 1) + min(len({r["sport_type"] for r in sport}) / 4, 1)
+            _balanced_diversity(consume_window, "location", 6)
+            + _balanced_diversity(consume_window, "item_category", 5)
+            + _balanced_diversity(sport_window, "sport_type", 5)
         ),
     }
     available = {
         "academic": bool(score), "reading": bool(library) and bool(annual), "sport": bool(sport),
-        "routine": bool(meal_consume), "consumption": bool(consume), "diversity": bool(consume or sport),
+        "routine": bool(meal_consume), "consumption": bool(consume), "diversity": bool(consume_window or sport_window),
     }
     dimensions = [
         {"key": key, "label": label, "value": round(max(0, min(100, values[key])), 2), "desc": desc}
@@ -230,7 +247,7 @@ def calculate(student, records, as_of):
     return {
         "portrait": {"basic": basic_info(student), "total_score": total, "level": level, "tags": tags,
                      "metrics": dimensions, "missing_metrics": [key for key in values if not available[key]],
-                     "as_of": as_of.isoformat(), "metric_version": "v1"},
+                     "as_of": as_of.isoformat(), "metric_version": METRIC_VERSION},
         "scores": scores_detail, "consume": consume_detail, "library": library_detail,
         "sport": sport_detail, "reason": " / ".join(reasons),
     }

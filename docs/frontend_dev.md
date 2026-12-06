@@ -90,7 +90,7 @@ pnpm build:pages                          # 读 .env.pages，产物在 dist/
 
 ### 3.2 GitHub Pages
 
-仓库里已经有 `.github/workflows/pages.yml`：推送到 `main` / `dev` / `frontend_branch` 且改动过 `frontend/` 时自动构建部署，也可以在 Actions 页手动跑一次。
+仓库里已经有 `.github/workflows/pages.yml`：`main` 上**任何**推送都会重新导出数据并构建部署（A 只改数据库、不碰前端也能更新线上），也可以在 Actions 页手动跑一次。非 `main` 分支不触发，因为 `github-pages` 环境只允许默认分支部署。
 
 **首次使用需要在仓库里开一次开关**（有仓库写权限的人操作）：
 
@@ -102,6 +102,20 @@ pnpm build:pages                          # 读 .env.pages，产物在 dist/
 
 - 部署的是**演示版**，数据是构建时从 `college_growth.db` 导出的静态快照，不是实时数据库；正式联调验收仍要在本机起 FastAPI；
 - 工作流里的 `VITE_BASE` 用的是 `github.event.repository.name`，仓库改名不用改代码。
+
+### 3.3 构建体积与按需引入
+
+首版把 Element Plus 和 ECharts 整包引入，压缩后各 336 KB / 343 KB，加上数据文件，新设备第一次打开要下近 800 KB，校园网下经常要十几秒。现在两项都改成按需：
+
+| 依赖 | 做法 | 结果（gzip） |
+| --- | --- | --- |
+| Element Plus | `unplugin-vue-components` + `unplugin-auto-import` 按需注册，模板里照常写 `<el-table>`，不用手动 import | 约 172 KB，CSS 约 15 KB |
+| ECharts | `src/plugins/echarts.ts` 里只 `use()` 用到雷达/柱/折线/饼和 tooltip/grid/legend/markLine | 约 189 KB |
+
+使用上的两个约定：
+
+- **新增 Element Plus 组件不用 import**，模板里写标签就行，`components.d.ts` 会自动补类型；`v-loading` 这类指令由 resolver 的 `directives: true` 处理。全局中文文案靠 `App.vue` 里的 `<el-config-provider :locale="zhCn">`，不再有 `app.use(ElementPlus)`。
+- **新增图表类型要去 `src/plugins/echarts.ts` 里补一段 `echarts.use([...])`**，否则运行时会报“未注册的图表类型”。
 
 ## 4 v0.2 对齐记录（2026-12-04）
 
