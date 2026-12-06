@@ -1,6 +1,10 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
+import type { PluginOption } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import AutoImport from 'unplugin-auto-import/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 /**
  * 两个环境变量决定前端连谁：
@@ -13,7 +17,15 @@ export default defineConfig(async ({ mode }) => {
   const proxyTarget = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8000'
 
   // 只有开启 mock 时才动态加载，避免生产构建把 mock 代码打进去
-  const plugins = [vue()]
+  const plugins: PluginOption[] = [vue()]
+
+  // Element Plus 按需引入：整包 1MB（gzip 336KB），实际只用到十来个组件
+  const resolver = ElementPlusResolver({ importStyle: 'css' })
+  plugins.push(
+    AutoImport({ resolvers: [resolver], dts: 'src/auto-imports.d.ts' }),
+    Components({ resolvers: [resolver], dts: 'src/components.d.ts', directives: true }),
+  )
+
   if (useMock) {
     const { mockPlugin } = await import('./mock/plugin')
     plugins.push(mockPlugin())
@@ -31,7 +43,7 @@ export default defineConfig(async ({ mode }) => {
     server: {
       port: 5173,
       host: '127.0.0.1',
-      // 关掉 mock 时，把 /api 转发到 B 的 Flask/FastAPI 服务
+      // 关掉 mock 时，把 /api 转发到 B 的 FastAPI 服务
       proxy: useMock
         ? undefined
         : {
@@ -42,9 +54,11 @@ export default defineConfig(async ({ mode }) => {
       chunkSizeWarningLimit: 1500,
       rollupOptions: {
         output: {
-          manualChunks: {
-            echarts: ['echarts'],
-            element: ['element-plus'],
+          // 按依赖路径分块；按需引入后 element-plus / echarts 的入口模块不再被引用，
+          // 用 id 匹配才能仍然把它们分别打成一个 chunk
+          manualChunks(id: string) {
+            if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) return 'echarts'
+            return undefined
           },
         },
       },
